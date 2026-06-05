@@ -6,6 +6,7 @@ import subprocess
 from typing import Sequence
 
 from .config import AppConfig, load_config
+from .llm import ModelRouter
 
 
 @dataclass(slots=True)
@@ -18,9 +19,15 @@ class LoopResult:
 
 
 class AgentTeam:
-    def __init__(self, config: AppConfig | None = None, workspace_path: Path | str = Path(".")):
+    def __init__(
+        self,
+        config: AppConfig | None = None,
+        workspace_path: Path | str = Path("."),
+        model_router: ModelRouter | None = None,
+    ):
         self.config = config or load_config()
         self.workspace_path = Path(workspace_path).resolve()
+        self.model_router = model_router or ModelRouter(self.config)
 
     def run_command(self, command: str) -> tuple[int, str]:
         completed = subprocess.run(
@@ -43,12 +50,65 @@ class AgentTeam:
                 return last_code, last_output
         return last_code, last_output
 
+    @staticmethod
+    def _summarize(text: str, max_chars: int = 220) -> str:
+        collapsed = " ".join(text.split())
+        if len(collapsed) <= max_chars:
+            return collapsed
+        return f"{collapsed[:max_chars].rstrip()}..."
+
+    def _role_prompt(self, role: str, task: str, iteration: int, previous_test_output: str) -> str:
+        guidance = {
+            "planner": "Create a concise plan for this iteration.",
+            "implementer": "Propose concrete implementation steps and patch strategy.",
+            "reviewer": "Identify risks, regressions, and missing tests.",
+            "fixer": "Suggest targeted fixes for the highest-priority issues.",
+        }
+        role_guidance = guidance.get(role, "Provide useful implementation guidance.")
+        return (
+            f"Role: {role}\n"
+            f"Task: {task}\n"
+            f"Iteration: {iteration}\n"
+            f"Max files per patch: {self.config.workflow.max_files_per_patch}\n"
+            f"Last test output:\n{previous_test_output or '<none>'}\n\n"
+            f"Instruction: {role_guidance}\n"
+            "Return plain text with actionable bullets."
+        )
+
+    def run_role_loop(self, task: str, iteration: int, previous_test_output: str) -> dict[str, str]:
+        outputs: dict[str, str] = {}
+        for role in ("planner", "implementer", "reviewer", "fixer"):
+            prompt = self._role_prompt(role=role, task=task, iteration=iteration, previous_test_output=previous_test_output)
+            outputs[role] = self.model_router.invoke(
+                role=role,
+                prompt=prompt,
+                retries=1,
+                request_timeout=60,
+            )
+        return outputs
+
     def run(self, task: str) -> LoopResult:
         report_lines: list[str] = [f"Task: {task}"]
         last_test_output = ""
 
         for iteration in range(1, self.config.workflow.max_iterations + 1):
-            report_lines.append(f"Iteration {iteration}: run tests -> review -> fix if needed")
+            report_lines.append(f"Iteration {iteration}: roles -> tests -> deploy/smoke")
+
+            try:
+                role_outputs = self.run_role_loop(
+                    task=task,
+                    iteration=iteration,
+                    previous_test_output=last_test_output,
+                )
+            except Exception as exc:  # noqa: BLE001
+                report_lines.append("LLM failure:")
+                report_lines.append(str(exc))
+                report_lines.append("Verify Ollama is reachable and configured models exist.")
+                return LoopResult(task, iteration, "llm_failed", "\n".join(report_lines), last_test_output)
+
+            for role in ("planner", "implementer", "reviewer", "fixer"):
+                summary = self._summarize(role_outputs.get(role, ""))
+                report_lines.append(f"{role}: {summary}")
 
             test_code, test_output = self.run_commands(self.config.workflow.test_commands)
             last_test_output = test_output
