@@ -34,3 +34,4 @@ workflow:
     assert config.ollama.models["planner"] == "qwen2.5-coder:7b"
     assert config.workflow.max_iterations == 3
     assert config.workflow.max_files_per_patch == 4
+    assert config.workflow.target_paths == ["api", "thedoreyclient"]
