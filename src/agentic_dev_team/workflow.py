@@ -103,7 +103,9 @@ class AgentTeam:
             except Exception as exc:  # noqa: BLE001
                 report_lines.append("LLM failure:")
                 report_lines.append(str(exc))
-                report_lines.append("Verify Ollama is reachable and configured models exist.")
+                report_lines.append(
+                    "Verify OLLAMA_BASE_URL, ensure Ollama is reachable, and confirm configured models are installed."
+                )
                 return LoopResult(task, iteration, "llm_failed", "\n".join(report_lines), last_test_output)
 
             for role in ("planner", "implementer", "reviewer", "fixer"):

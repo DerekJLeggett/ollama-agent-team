@@ -38,12 +38,24 @@ ollama list
 agent-team run --task "Fix the failing test and deploy locally"
 ```
 
+8. Run tests in Docker (parity path):
+
+```bash
+docker compose run --rm agent-team python -m pytest -q
+```
+
 ## Ollama base URL notes
 
 - Host execution (recommended for local dev): `http://localhost:11434`
 - Docker Compose execution: `http://host.docker.internal:11434`
 
 The included `docker-compose.yml` is configured for host Ollama and does not start an Ollama container.
+
+## Troubleshooting
+
+- Invalid base URL: set `OLLAMA_BASE_URL` to a full URL like `http://localhost:11434`.
+- Connectivity errors/timeouts: verify Ollama is running and reachable from your execution environment.
+- Model not found: run `ollama list` and update `config/defaults.yaml` to installed model IDs.
 
 ## Project layout
 

@@ -49,6 +49,14 @@
       ],
       "group": "test",
       "problemMatcher": []
+    },
+    {
+      "label": "agent-team: pytest (docker)",
+      "type": "shell",
+      "command": "docker",
+      "args": ["compose", "run", "--rm", "agent-team", "python", "-m", "pytest", "-q"],
+      "group": "test",
+      "problemMatcher": []
     }
   ]
 }
