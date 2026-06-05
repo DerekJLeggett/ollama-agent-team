@@ -3,7 +3,11 @@ from pathlib import Path
 from agentic_dev_team.config import load_config
 
 
-def test_load_config_reads_defaults(tmp_path: Path) -> None:
+def test_load_config_reads_defaults(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    monkeypatch.delenv("MAX_ITERATIONS", raising=False)
+    monkeypatch.delenv("MAX_FILES_PER_PATCH", raising=False)
+
     config_path = tmp_path / "defaults.yaml"
     config_path.write_text(
         """
