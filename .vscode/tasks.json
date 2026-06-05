@@ -13,7 +13,13 @@
       "label": "agent-team: run",
       "type": "shell",
       "command": "agent-team",
-      "args": ["run", "--task", "Iterate on the current workspace"],
+      "args": [
+        "run",
+        "--task",
+        "Work on api and thedoreyclient in the parent RSS folder",
+        "--workspace-path",
+        ".."
+      ],
       "group": "test",
       "problemMatcher": []
     },
@@ -45,7 +51,9 @@
         "agent-team",
         "run",
         "--task",
-        "Create a public GitHub repo and push current code from a feature branch with PR oversight"
+        "Work on api and thedoreyclient in the parent RSS folder",
+        "--workspace-path",
+        "/rss"
       ],
       "group": "test",
       "problemMatcher": []

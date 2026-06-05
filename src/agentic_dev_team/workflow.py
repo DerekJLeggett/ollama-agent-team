@@ -65,10 +65,12 @@ class AgentTeam:
             "fixer": "Suggest targeted fixes for the highest-priority issues.",
         }
         role_guidance = guidance.get(role, "Provide useful implementation guidance.")
+        target_paths = ", ".join(self.config.workflow.target_paths) if self.config.workflow.target_paths else "<not set>"
         return (
             f"Role: {role}\n"
             f"Task: {task}\n"
             f"Iteration: {iteration}\n"
+            f"Focus paths: {target_paths}\n"
             f"Max files per patch: {self.config.workflow.max_files_per_patch}\n"
             f"Last test output:\n{previous_test_output or '<none>'}\n\n"
             f"Instruction: {role_guidance}\n"

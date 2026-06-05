@@ -35,7 +35,7 @@ ollama list
 7. Run the agent CLI:
 
 ```bash
-agent-team run --task "Fix the failing test and deploy locally"
+agent-team run --task "Work on api and thedoreyclient in the parent RSS folder" --workspace-path ..
 ```
 
 8. Run tests in Docker (parity path):
@@ -50,6 +50,7 @@ docker compose run --rm agent-team python -m pytest -q
 - Docker Compose execution: `http://host.docker.internal:11434`
 
 The included `docker-compose.yml` is configured for host Ollama and does not start an Ollama container.
+The container mounts the parent RSS repo at `/rss` so the agent can target `api` and `thedoreyclient`.
 
 ## Troubleshooting
 
@@ -63,6 +64,12 @@ The included `docker-compose.yml` is configured for host Ollama and does not sta
 - `config/defaults.yaml` model and workflow defaults
 - `tests/` starter tests
 - `docker-compose.yml` local service stack
+
+## RSS Targeting
+
+- Default workflow focus paths are `api` and `thedoreyclient`.
+- Host run target: use `--workspace-path ..` from `ollama-agent-team`.
+- Docker run target: use `--workspace-path /rss`.
 
 ## Next steps
 

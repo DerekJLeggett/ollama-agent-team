@@ -6,8 +6,9 @@ services:
     container_name: ollama-agent-team
     environment:
       OLLAMA_BASE_URL: http://host.docker.internal:11434
-      WORKSPACE_PATH: /workspace
+      WORKSPACE_PATH: /rss
     volumes:
       - .:/workspace
+      - ../:/rss
     working_dir: /workspace
     command: ["agent-team", "doctor"]
