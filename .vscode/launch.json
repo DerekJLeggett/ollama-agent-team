@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Python: Agent Team Run",
+      "type": "python",
+      "request": "launch",
+      "module": "agentic_dev_team.cli",
+      "args": ["run", "--task", "Iterate on the current workspace"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Python: Agent Team Doctor",
+      "type": "python",
+      "request": "launch",
+      "module": "agentic_dev_team.cli",
+      "args": ["doctor"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ]
+}

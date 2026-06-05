@@ -1,0 +1,18 @@
+ollama:
+  base_url: http://localhost:11434
+  models:
+    planner: qwen3.5:latest
+    implementer: codellama:latest
+    reviewer: qwen3.5:latest
+    fixer: codellama:latest
+    triage: llama3.2:1b
+workflow:
+  max_iterations: 5
+  max_files_per_patch: 8
+  test_commands:
+    - python -m pytest -q
+  smoke_commands:
+    - python -m pytest -q tests/test_config.py
+  deploy_commands:
+    - docker compose up -d --build agent-team
+    - docker compose ps

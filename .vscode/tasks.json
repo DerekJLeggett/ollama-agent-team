@@ -1,0 +1,54 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "agent-team: doctor",
+      "type": "shell",
+      "command": "agent-team",
+      "args": ["doctor"],
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "agent-team: run",
+      "type": "shell",
+      "command": "agent-team",
+      "args": ["run", "--task", "Iterate on the current workspace"],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "agent-team: pytest",
+      "type": "shell",
+      "command": "C:/Users/derek/AppData/Local/Microsoft/WindowsApps/python3.13.exe",
+      "args": ["-m", "pytest", "-q"],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "agent-team: doctor (docker)",
+      "type": "shell",
+      "command": "docker",
+      "args": ["compose", "run", "--rm", "agent-team", "agent-team", "doctor"],
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "agent-team: run (docker)",
+      "type": "shell",
+      "command": "docker",
+      "args": [
+        "compose",
+        "run",
+        "--rm",
+        "agent-team",
+        "agent-team",
+        "run",
+        "--task",
+        "Create a public GitHub repo and push current code from a feature branch with PR oversight"
+      ],
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}
