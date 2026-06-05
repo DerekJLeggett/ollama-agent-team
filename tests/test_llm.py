@@ -20,6 +20,14 @@ class ListContentModel:
         return SimpleNamespace(content=[{"text": "line one"}, "line two"])
 
 
+class ErrorModel:
+    def __init__(self, message: str) -> None:
+        self.message = message
+
+    def invoke(self, prompt: str, request_timeout: int = 60) -> SimpleNamespace:
+        raise RuntimeError(self.message)
+
+
 def _router() -> ModelRouter:
     config = AppConfig(
         ollama=OllamaSettings(
@@ -56,3 +64,27 @@ def test_invoke_handles_list_content(monkeypatch) -> None:
 
     assert "line one" in output
     assert "line two" in output
+
+
+def test_invoke_reports_missing_model_in_ollama(monkeypatch) -> None:
+    router = _router()
+    monkeypatch.setattr(router, "chat_model", lambda role, temperature=0.2: ErrorModel("model not found"))
+
+    try:
+        router.invoke(role="planner", prompt="test")
+    except RuntimeError as exc:
+        assert "not found in Ollama" in str(exc)
+    else:
+        raise AssertionError("Expected RuntimeError for missing model")
+
+
+def test_invoke_rejects_invalid_base_url() -> None:
+    router = _router()
+    router.config.ollama.base_url = "localhost:11434"
+
+    try:
+        router.invoke(role="planner", prompt="test")
+    except RuntimeError as exc:
+        assert "Invalid OLLAMA_BASE_URL" in str(exc)
+    else:
+        raise AssertionError("Expected RuntimeError for invalid base URL")

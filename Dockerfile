@@ -10,6 +10,6 @@ COPY config ./config
 COPY src ./src
 
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir .
+    && pip install --no-cache-dir ".[dev]"
 
 CMD ["agent-team", "doctor"]
