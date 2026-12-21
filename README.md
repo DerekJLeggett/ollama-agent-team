@@ -1,18 +1,25 @@
 # Ollama Agent Team
 
-A local agentic software development workspace that uses Ollama for model inference and a small role-based workflow to plan, implement, test, fix, and deploy changes iteratively.
+A local agentic software development workspace that uses Ollama for model inference and a small role-based workflow to plan, patch, review, test, fix, and deploy changes iteratively.
+
+It is a separate repo. It drives a target checkout from outside; it does not live inside the target repo.
 
 ## What this starter includes
 
-- LangGraph-ready orchestration scaffold
-- Ollama model routing config for a lightweight local GPU setup
-- Iterative test/fix loop with task limits
+- Role loop over Ollama: planner, implementer, reviewer, fixer
+- Code context: files under `target_paths` that match words from the task, plus optional `--file` picks
+- Patch step: the implementer and fixer return JSON edits (`find`/`replace`), tested before they are applied
+- Git branch flow: the loop needs a clean tree, creates `agent/<UTC timestamp>`, applies and commits each patch
+- Test step: runs theDorey's `scripts/ci-local.sh`; a failed test goes back to the fixer for the next iteration
+- A low-risk `triage` command that reads theDorey nightly regression reports
 - Docker Compose for running the agent runtime while using host Ollama
 - Basic test scaffolding
 
 ## Recommended hardware profile
 
-This starter is tuned for an NVIDIA GPU with 8 GB VRAM and 16 GB system RAM. Start with 7B or smaller quantized models for the coder/reviewer loop.
+This starter is tuned for an NVIDIA GPU with 8 GB VRAM and 16 GB system RAM. Start with 7B or smaller instruct models for the coder/reviewer loop.
+
+Do not use a `-base` model for the role models. Base models do not stop on their own. Do not use a thinking model unless thinking is off; the client sets `reasoning=False`.
 
 ## Quick start
 
@@ -32,11 +39,16 @@ pip install -e ".[dev]"
 ollama list
 ```
 
-7. Run the agent CLI:
+7. Run the agent CLI against theDorey (the default `workspace_path` is `../dorey-htpc`):
 
 ```bash
-agent-team run --task "Work on api and thedoreyclient in the parent RSS folder" --workspace-path ..
+agent-team doctor
+agent-team triage
+agent-team run --task "Describe the change to make in theDorey"
+agent-team run --task "..." --file frontend/src/app/app.ts
 ```
+
+The `run` command exits 0 only when the run status is `passed`.
 
 8. Run tests in Docker (parity path):
 
@@ -44,35 +56,90 @@ agent-team run --task "Work on api and thedoreyclient in the parent RSS folder" 
 docker compose run --rm agent-team python -m pytest -q
 ```
 
+## TheDorey targeting
+
+`config/defaults.yaml` points at the sibling `dorey-htpc` checkout:
+
+| Setting | Value |
+|---|---|
+| `workspace_path` | `../dorey-htpc` (override with `WORKSPACE_PATH`) |
+| `target_paths` | `frontend/src`, `frontend/src-tauri/src`, `scripts` |
+| `test_commands` | `bash scripts/ci-local.sh` |
+| `smoke_commands` | `curl -fsS -o /dev/null http://192.168.1.238:8780/` |
+| `deploy_commands` | empty by default |
+
+The loop calls theDorey's own scripts. It does not copy them.
+
+Deploy to `minime` is off until the edit loop is trusted. To let the loop deploy
+after its checks pass, add this under `workflow` in `config/defaults.yaml`:
+
+```yaml
+  deploy_commands:
+    - THEDOREY_DEPLOY_HOST=minime THEDOREY_DEPLOY_DIR=dorey-htpc THEDOREY_DEPLOY_PACKAGE=server bash scripts/deploy-headless.sh
+```
+
+## How a run works
+
+For each iteration:
+
+1. Gather code context. The loop scans files under `target_paths`, skips build and dependency folders, and picks up to 5 files whose path or text matches task words. `--file` paths are added first. The text budget is 12,000 characters.
+2. `planner` writes a short plan.
+3. `implementer` (iteration 1) or `fixer` (later iterations, with the last test output) returns JSON edits:
+
+   ```json
+   {"summary": "one sentence", "edits": [{"path": "frontend/src/app/x.ts", "find": "exact text", "replace": "new text"}]}
+   ```
+
+4. The loop checks each edit: path inside `target_paths`, file exists, `find` matches exactly once, at most `max_files_per_patch` files. Then it writes the files, keeping their line endings.
+5. The loop commits the changed files on the branch. It adds a fallback git identity only when the repo has no `user.email`.
+6. `reviewer` reads the edits and reports risks. It does not edit.
+7. The loop runs `test_commands`. On pass it runs `deploy_commands` then `smoke_commands`, and returns `passed`. On fail it saves the output for the next iteration.
+
+The loop does not push and does not open a PR. It stops with these statuses on failure:
+`not_a_git_repo`, `dirty_workspace`, `branch_failed`, `git_failed`, `llm_failed`, `patch_failed`, `no_patch`, `deploy_failed`, `smoke_failed`, `failed`.
+
+The loop needs a clean working tree. It refuses to run when there are uncommitted changes, so its patch never mixes with your own work.
+
+## Triage regressions
+
+`agent-team triage` reads the reports that theDorey nightly sweeps write:
+
+- `parity-out/regressions.md`
+- `lineup-out/regressions.md`
+- `frontend/explore-out/*/regressions.md` (skips `model-runs`)
+
+It sends the text to the `triage` model and prints a likely cause and first fix
+for each failure. Add extra reports with `--report <path>` (repeatable). It only
+reads and suggests; it does not edit files or deploy.
+
+## Current limits
+
+- The roles only see the gathered files (budget 12,000 characters). They do not read the whole repo or run commands.
+- Small models give generic advice. Check every patch before you use it.
+- The loop stops on the first bad JSON edit. It does not retry the same role.
+- The loop commits on a local branch and does not push or open a PR.
+
 ## Ollama base URL notes
 
 - Host execution (recommended for local dev): `http://localhost:11434`
 - Docker Compose execution: `http://host.docker.internal:11434`
 
 The included `docker-compose.yml` is configured for host Ollama and does not start an Ollama container.
-The container mounts the parent RSS repo at `/rss` so the agent can target `api` and `thedoreyclient`.
+The container mounts `../dorey-htpc` at `/work/dorey-htpc` and sets `WORKSPACE_PATH` to that path.
+
+The client sets `num_ctx: 8192`, `num_predict: 1024`, and `reasoning=False` (thinking off). Each call has a 180-second timeout for cold model loads.
 
 ## Troubleshooting
 
 - Invalid base URL: set `OLLAMA_BASE_URL` to a full URL like `http://localhost:11434`.
 - Connectivity errors/timeouts: verify Ollama is running and reachable from your execution environment.
 - Model not found: run `ollama list` and update `config/defaults.yaml` to installed model IDs.
+- Empty response from a role: the model spent its tokens on hidden thinking. Keep `reasoning=False` or use a non-thinking model.
+- Endless reply: you picked a `-base` model. Use an instruct model.
 
 ## Project layout
 
-- `src/agentic_dev_team/` core orchestration code
+- `src/agentic_dev_team/` core orchestration code (`cli.py`, `config.py`, `context.py`, `llm.py`, `patches.py`, `triage.py`, `workflow.py`)
 - `config/defaults.yaml` model and workflow defaults
 - `tests/` starter tests
 - `docker-compose.yml` local service stack
-
-## RSS Targeting
-
-- Default workflow focus paths are `api` and `thedoreyclient`.
-- Host run target: use `--workspace-path ..` from `ollama-agent-team`.
-- Docker run target: use `--workspace-path /rss`.
-
-## Next steps
-
-- Wire your real repo into the `workspace_path` setting
-- Replace the example deploy/test commands in `config/defaults.yaml`
-- Expand the review and fixer prompts with your repo-specific rules

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import urlparse
 
@@ -12,11 +13,19 @@ class ModelRouter:
     def __init__(self, config: AppConfig):
         self.config = config
 
-    def chat_model(self, role: str, temperature: float = 0.2) -> ChatOllama:
+    def chat_model(self, role: str, temperature: float = 0.2, request_timeout: int = 60) -> ChatOllama:
         model_name = self.config.ollama.models.get(role)
         if not model_name:
             raise KeyError(f"No model configured for role: {role}")
-        return ChatOllama(model=model_name, base_url=self.config.ollama.base_url, temperature=temperature)
+        return ChatOllama(
+            model=model_name,
+            base_url=self.config.ollama.base_url,
+            temperature=temperature,
+            reasoning=False,
+            num_ctx=self.config.ollama.num_ctx,
+            num_predict=self.config.ollama.num_predict,
+            client_kwargs={"timeout": request_timeout},
+        )
 
     def invoke(
         self,
@@ -29,7 +38,7 @@ class ModelRouter:
     ) -> str:
         self._validate_base_url(self.config.ollama.base_url)
         try:
-            model = self.chat_model(role=role, temperature=temperature)
+            model = self.chat_model(role=role, temperature=temperature, request_timeout=request_timeout)
         except KeyError as exc:
             raise RuntimeError(
                 f"Missing model configuration for role '{role}'. "
@@ -42,7 +51,7 @@ class ModelRouter:
 
         for _ in range(attempts):
             try:
-                response = model.invoke(prompt, request_timeout=request_timeout)
+                response = model.invoke(prompt)
                 content = self._extract_content(response).strip()
                 if not content:
                     raise ValueError(f"Empty response from role '{role}'")
@@ -76,7 +85,7 @@ class ModelRouter:
                 "Run 'ollama list' and update config/defaults.yaml to an installed model."
             )
 
-        if "timeout" in lowered or "timed out" in lowered:
+        if re.search(r"timed out|\btimeout\b|readtimeout|connecttimeout", lowered):
             return (
                 f"Timed out talking to Ollama for role '{role}'. "
                 "Verify Ollama is running and OLLAMA_BASE_URL points to a reachable host/port."

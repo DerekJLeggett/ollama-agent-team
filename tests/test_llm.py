@@ -48,7 +48,7 @@ def _router() -> ModelRouter:
 def test_invoke_retries_once(monkeypatch) -> None:
     router = _router()
     model = FlakyModel()
-    monkeypatch.setattr(router, "chat_model", lambda role, temperature=0.2: model)
+    monkeypatch.setattr(router, "chat_model", lambda role, temperature=0.2, request_timeout=60: model)
 
     output = router.invoke(role="planner", prompt="test", retries=1)
 
@@ -58,7 +58,9 @@ def test_invoke_retries_once(monkeypatch) -> None:
 
 def test_invoke_handles_list_content(monkeypatch) -> None:
     router = _router()
-    monkeypatch.setattr(router, "chat_model", lambda role, temperature=0.2: ListContentModel())
+    monkeypatch.setattr(
+        router, "chat_model", lambda role, temperature=0.2, request_timeout=60: ListContentModel()
+    )
 
     output = router.invoke(role="planner", prompt="test")
 
@@ -68,7 +70,9 @@ def test_invoke_handles_list_content(monkeypatch) -> None:
 
 def test_invoke_reports_missing_model_in_ollama(monkeypatch) -> None:
     router = _router()
-    monkeypatch.setattr(router, "chat_model", lambda role, temperature=0.2: ErrorModel("model not found"))
+    monkeypatch.setattr(
+        router, "chat_model", lambda role, temperature=0.2, request_timeout=60: ErrorModel("model not found")
+    )
 
     try:
         router.invoke(role="planner", prompt="test")
@@ -88,3 +92,30 @@ def test_invoke_rejects_invalid_base_url() -> None:
         assert "Invalid OLLAMA_BASE_URL" in str(exc)
     else:
         raise AssertionError("Expected RuntimeError for invalid base URL")
+
+
+def test_timeout_is_passed_to_client_not_chat_kwarg() -> None:
+    router = _router()
+    model = router.chat_model(role="planner", request_timeout=42)
+
+    assert model.client_kwargs == {"timeout": 42}
+
+
+def test_chat_model_caps_context_and_reply_length() -> None:
+    router = _router()
+
+    model = router.chat_model(role="planner")
+
+    assert model.num_ctx == 8192
+    assert model.num_predict == 1024
+    assert model.reasoning is False
+
+
+def test_request_timeout_type_error_is_not_called_a_timeout() -> None:
+    message = ModelRouter._diagnose_error(
+        TypeError("Client.chat() got an unexpected keyword argument 'request_timeout'"),
+        "triage",
+    )
+
+    assert "Timed out" not in message
+    assert "request_timeout" in message

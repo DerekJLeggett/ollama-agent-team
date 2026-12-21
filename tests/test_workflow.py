@@ -1,14 +1,26 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 from agentic_dev_team.config import AppConfig, OllamaSettings, WorkflowSettings
 from agentic_dev_team.workflow import AgentTeam
 
+TEST_COMMAND = (
+    f'"{sys.executable}" -c "import pathlib,sys; '
+    "sys.exit(0 if 'world' in pathlib.Path('app/hello.py').read_text() else 1)\""
+)
+
 
 class FakeRouter:
-    def __init__(self) -> None:
-        self.roles: list[str] = []
+    def __init__(self, replies: dict[str, object]) -> None:
+        self.replies = replies
+        self.calls: list[tuple[str, str]] = []
 
     def invoke(self, role: str, prompt: str, **_: object) -> str:
-        self.roles.append(role)
-        return f"{role} guidance"
+        self.calls.append((role, prompt))
+        reply = self.replies[role]
+        return reply(prompt) if callable(reply) else str(reply)
 
 
 class FailingRouter:
@@ -16,38 +28,138 @@ class FailingRouter:
         raise RuntimeError("connection refused")
 
 
-def _config() -> AppConfig:
-    config = AppConfig(
-        ollama=OllamaSettings(base_url="http://localhost:11434", models={"planner": "qwen2.5-coder:7b"}),
+def _config(max_iterations: int = 1) -> AppConfig:
+    return AppConfig(
+        ollama=OllamaSettings(
+            base_url="http://localhost:11434",
+            models={
+                "planner": "planner",
+                "implementer": "implementer",
+                "reviewer": "reviewer",
+                "fixer": "fixer",
+            },
+        ),
         workflow=WorkflowSettings(
-            max_iterations=1,
+            max_iterations=max_iterations,
             max_files_per_patch=2,
-            test_commands=["python -c \"import sys; sys.exit(1)\""],
-            smoke_commands=["python -c \"print('ok')\""],
-            deploy_commands=["python -c \"print('deploy')\""],
+            target_paths=["app"],
+            test_commands=[TEST_COMMAND],
+            smoke_commands=[],
+            deploy_commands=[],
         ),
     )
-    config.ollama.models.update(
+
+
+def _init_repo(path: Path) -> None:
+    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=path, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=path, check=True)
+    (path / "app").mkdir()
+    (path / "app" / "hello.py").write_text("print('hello')\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=path, check=True)
+    subprocess.run(["git", "commit", "-qm", "init"], cwd=path, check=True)
+
+
+def _edits(path: str, find: str, replace: str, summary: str = "change") -> str:
+    return json.dumps(
         {
-            "implementer": "qwen2.5-coder:7b",
-            "reviewer": "qwen2.5-coder:7b",
-            "fixer": "qwen2.5-coder:7b",
+            "summary": summary,
+            "edits": [{"path": path, "find": find, "replace": replace}],
         }
     )
-    return config
 
 
-def test_run_commands_stops_on_failure(tmp_path) -> None:
-    router = FakeRouter()
-    team = AgentTeam(config=_config(), workspace_path=tmp_path, model_router=router)
-    result = team.run("demo task")
-
-    assert result.status == "failed"
-    assert "Test failure" in result.report
-    assert router.roles == ["planner", "implementer", "reviewer", "fixer"]
+def _git(path: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=path, text=True, capture_output=True, check=True
+    ).stdout.strip()
 
 
-def test_run_returns_llm_failed_on_ollama_error(tmp_path) -> None:
+def test_run_requires_clean_workspace(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    (tmp_path / "notes.txt").write_text("wip", encoding="utf-8")
+    router = FakeRouter({})
+
+    result = AgentTeam(config=_config(), workspace_path=tmp_path, model_router=router).run("demo task")
+
+    assert result.status == "dirty_workspace"
+    assert "notes.txt" in result.report
+    assert router.calls == []
+
+
+def test_run_applies_edits_commits_on_branch_and_runs_tests(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    router = FakeRouter(
+        {
+            "planner": "Change the greeting to world.",
+            "implementer": _edits("app/hello.py", "hello", "world", "greet world"),
+            "reviewer": "Change is safe.",
+            "fixer": "not needed",
+        }
+    )
+
+    result = AgentTeam(config=_config(), workspace_path=tmp_path, model_router=router).run(
+        "Change the hello greeting to world", branch="agent/test"
+    )
+
+    assert result.status == "passed"
+    assert "All checks passed." in result.report
+    assert (tmp_path / "app" / "hello.py").read_text(encoding="utf-8") == "print('world')\n"
+    assert _git(tmp_path, "rev-parse", "--abbrev-ref", "HEAD") == "agent/test"
+    assert _git(tmp_path, "status", "--porcelain") == ""
+    log = _git(tmp_path, "log", "-1", "--pretty=%s")
+    assert log == "agent: greet world"
+
+    planner_prompt = dict(router.calls)["planner"]
+    assert "app/hello.py" in planner_prompt
+    assert "print('hello')" in planner_prompt
+    implementer_prompt = [p for r, p in router.calls if r == "implementer"][0]
+    assert "Return ONLY a JSON object" in implementer_prompt
+    assert [r for r, _ in router.calls] == ["planner", "implementer", "reviewer"]
+
+
+def test_run_reports_patch_failed_for_bad_json(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    router = FakeRouter(
+        {
+            "planner": "Plan.",
+            "implementer": "I would change the greeting.",
+            "reviewer": "unused",
+            "fixer": "unused",
+        }
+    )
+
+    result = AgentTeam(config=_config(), workspace_path=tmp_path, model_router=router).run("demo task")
+
+    assert result.status == "patch_failed"
+    assert "not return valid JSON" in result.report
+    assert (tmp_path / "app" / "hello.py").read_text(encoding="utf-8") == "print('hello')\n"
+
+
+def test_fixer_retries_after_test_failure(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    router = FakeRouter(
+        {
+            "planner": "Plan.",
+            "implementer": _edits("app/hello.py", "hello", "there", "wrong word"),
+            "reviewer": "Looks fine.",
+            "fixer": _edits("app/hello.py", "there", "world", "use world"),
+        }
+    )
+
+    result = AgentTeam(config=_config(max_iterations=2), workspace_path=tmp_path, model_router=router).run(
+        "Change the hello greeting to world"
+    )
+
+    assert result.status == "passed"
+    assert result.iterations == 2
+    assert (tmp_path / "app" / "hello.py").read_text(encoding="utf-8") == "print('world')\n"
+    fixer_prompt = [p for r, p in router.calls if r == "fixer"][0]
+    assert "Last test output" in fixer_prompt
+
+
+def test_run_returns_llm_failed_on_ollama_error(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
     team = AgentTeam(config=_config(), workspace_path=tmp_path, model_router=FailingRouter())
 
     result = team.run("demo task")

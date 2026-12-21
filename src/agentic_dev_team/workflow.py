@@ -3,10 +3,25 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import subprocess
+import time
 from typing import Sequence
 
 from .config import AppConfig, load_config
+from .context import CodeContext, gather_context
 from .llm import ModelRouter
+from .patches import PatchEdit, PatchError, apply_edits, parse_edits
+
+REPORT_TEST_CHARS = 4000
+PROMPT_TEST_CHARS = 4000
+
+EDIT_JSON_RULE = (
+    "Return ONLY a JSON object, no prose and no markdown fences:\n"
+    '{"summary": "<one short sentence>", "edits": [{"path": "<relative path>", '
+    '"find": "<exact existing text>", "replace": "<new text>"}]}\n'
+    "Rules: each 'find' must be an exact copy of text that appears once in the file. "
+    "Use the smallest find text that is unique. Do not edit more than "
+    "MAX_FILES file(s). If no change is needed, return an empty edits list.\n"
+)
 
 
 @dataclass(slots=True)
@@ -50,6 +65,33 @@ class AgentTeam:
                 return last_code, last_output
         return last_code, last_output
 
+    def _git(self, *args: str) -> subprocess.CompletedProcess[str]:
+        command = ["git", *args]
+        if args and args[0] == "commit":
+            identity = subprocess.run(
+                ["git", "config", "user.email"],
+                cwd=self.workspace_path,
+                text=True,
+                capture_output=True,
+                check=False,
+            ).stdout.strip()
+            if not identity:
+                command = [
+                    "git",
+                    "-c",
+                    "user.name=ollama-agent-team",
+                    "-c",
+                    "user.email=agent-team@localhost",
+                    *args,
+                ]
+        return subprocess.run(
+            command,
+            cwd=self.workspace_path,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
     @staticmethod
     def _summarize(text: str, max_chars: int = 220) -> str:
         collapsed = " ".join(text.split())
@@ -57,83 +99,212 @@ class AgentTeam:
             return collapsed
         return f"{collapsed[:max_chars].rstrip()}..."
 
-    def _role_prompt(self, role: str, task: str, iteration: int, previous_test_output: str) -> str:
+    @staticmethod
+    def _truncate(text: str, max_chars: int) -> str:
+        if len(text) <= max_chars:
+            return text
+        return f"... (first {max_chars} of {len(text)} chars)\n{text[:max_chars]}"
+
+    def _role_prompt(
+        self,
+        role: str,
+        task: str,
+        iteration: int,
+        previous_test_output: str,
+        context: CodeContext,
+    ) -> str:
         guidance = {
-            "planner": "Create a concise plan for this iteration.",
-            "implementer": "Propose concrete implementation steps and patch strategy.",
-            "reviewer": "Identify risks, regressions, and missing tests.",
-            "fixer": "Suggest targeted fixes for the highest-priority issues.",
+            "planner": "Create a short, concrete plan for the change. Name files and functions.",
+            "implementer": "Return the smallest set of exact edits that implements the plan.",
+            "reviewer": "Identify risks, regressions, and missing tests in the edits. Do not edit.",
+            "fixer": "Return exact edits that fix the failing tests without breaking the rest.",
         }
         role_guidance = guidance.get(role, "Provide useful implementation guidance.")
-        target_paths = ", ".join(self.config.workflow.target_paths) if self.config.workflow.target_paths else "<not set>"
-        return (
-            f"Role: {role}\n"
-            f"Task: {task}\n"
-            f"Iteration: {iteration}\n"
-            f"Focus paths: {target_paths}\n"
-            f"Max files per patch: {self.config.workflow.max_files_per_patch}\n"
-            f"Last test output:\n{previous_test_output or '<none>'}\n\n"
-            f"Instruction: {role_guidance}\n"
-            "Return plain text with actionable bullets."
+        target_paths = ", ".join(self.config.workflow.target_paths) or "<not set>"
+        parts = [
+            f"Role: {role}",
+            f"Task: {task}",
+            f"Iteration: {iteration}",
+            f"Focus paths: {target_paths}",
+            f"Max files per patch: {self.config.workflow.max_files_per_patch}",
+        ]
+        if role in {"implementer", "fixer"}:
+            parts.append(EDIT_JSON_RULE.replace("MAX_FILES", str(self.config.workflow.max_files_per_patch)))
+        else:
+            parts.append(f"Instruction: {role_guidance}\nReturn plain text with actionable bullets.")
+        if previous_test_output:
+            parts.append(
+                "Last test output:\n" + self._truncate(previous_test_output, PROMPT_TEST_CHARS)
+            )
+        parts.append("Code context:\n" + context.text)
+        return "\n\n".join(parts)
+
+    def _require_llm(self, role: str, prompt: str) -> str:
+        return self.model_router.invoke(
+            role=role,
+            prompt=prompt,
+            retries=1,
+            request_timeout=180,
         )
 
-    def run_role_loop(self, task: str, iteration: int, previous_test_output: str) -> dict[str, str]:
-        outputs: dict[str, str] = {}
-        for role in ("planner", "implementer", "reviewer", "fixer"):
-            prompt = self._role_prompt(role=role, task=task, iteration=iteration, previous_test_output=previous_test_output)
-            outputs[role] = self.model_router.invoke(
-                role=role,
-                prompt=prompt,
-                retries=1,
-                request_timeout=60,
-            )
-        return outputs
+    def _report_files(self, context: CodeContext) -> str:
+        if not context.files:
+            return "none"
+        return ", ".join(p.relative_to(self.workspace_path).as_posix() for p in context.files)
 
-    def run(self, task: str) -> LoopResult:
+    def run(
+        self,
+        task: str,
+        *,
+        branch: str | None = None,
+        extra_files: Sequence[Path | str] = (),
+    ) -> LoopResult:
         report_lines: list[str] = [f"Task: {task}"]
+
+        inside = self._git("rev-parse", "--is-inside-work-tree")
+        if inside.returncode != 0 or inside.stdout.strip() != "true":
+            report_lines.append("Workspace is not a git repository. The loop patches on a branch, so git is required.")
+            return LoopResult(task, 0, "not_a_git_repo", "\n".join(report_lines))
+
+        status = self._git("status", "--porcelain")
+        if status.returncode != 0:
+            report_lines.append(f"git status failed: {status.stderr.strip()}")
+            return LoopResult(task, 0, "git_failed", "\n".join(report_lines))
+        if status.stdout.strip():
+            report_lines.append(
+                "Working tree has uncommitted changes. Commit or stash them first so the loop "
+                "does not mix its edits with yours."
+            )
+            dirty = status.stdout.strip().splitlines()
+            report_lines.extend(f"  {line}" for line in dirty[:20])
+            return LoopResult(task, 0, "dirty_workspace", "\n".join(report_lines))
+
+        branch_name = branch or f"agent/{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}"
+        created = self._git("checkout", "-b", branch_name)
+        if created.returncode != 0:
+            report_lines.append(f"Could not create branch {branch_name}: {created.stderr.strip()}")
+            return LoopResult(task, 0, "branch_failed", "\n".join(report_lines))
+        report_lines.append(f"Branch: {branch_name}")
+
         last_test_output = ""
 
         for iteration in range(1, self.config.workflow.max_iterations + 1):
-            report_lines.append(f"Iteration {iteration}: roles -> tests -> deploy/smoke")
+            report_lines.append(f"Iteration {iteration}: plan -> patch -> review -> tests -> deploy/smoke")
+
+            context = gather_context(
+                self.workspace_path,
+                task,
+                target_paths=self.config.workflow.target_paths,
+                extra_files=extra_files,
+            )
+            report_lines.append(f"Context files: {self._report_files(context)}")
 
             try:
-                role_outputs = self.run_role_loop(
-                    task=task,
-                    iteration=iteration,
-                    previous_test_output=last_test_output,
+                plan = self._require_llm(
+                    "planner",
+                    self._role_prompt("planner", task, iteration, last_test_output, context),
                 )
             except Exception as exc:  # noqa: BLE001
-                report_lines.append("LLM failure:")
-                report_lines.append(str(exc))
-                report_lines.append(
-                    "Verify OLLAMA_BASE_URL, ensure Ollama is reachable, and confirm configured models are installed."
-                )
-                return LoopResult(task, iteration, "llm_failed", "\n".join(report_lines), last_test_output)
+                return self._llm_failed(task, iteration, report_lines, exc, last_test_output)
+            report_lines.append(f"planner: {self._summarize(plan)}")
 
-            for role in ("planner", "implementer", "reviewer", "fixer"):
-                summary = self._summarize(role_outputs.get(role, ""))
-                report_lines.append(f"{role}: {summary}")
+            builder = "implementer" if iteration == 1 else "fixer"
+            try:
+                raw_edits = self._require_llm(
+                    builder,
+                    self._role_prompt(builder, task, iteration, last_test_output, context),
+                )
+            except Exception as exc:  # noqa: BLE001
+                return self._llm_failed(task, iteration, report_lines, exc, last_test_output)
+
+            try:
+                summary, edits = parse_edits(raw_edits, self.config.workflow.max_files_per_patch)
+            except PatchError as exc:
+                report_lines.append(f"{builder}: {exc}")
+                return LoopResult(task, iteration, "patch_failed", "\n".join(report_lines), last_test_output)
+
+            if not edits:
+                report_lines.append(f"{builder}: no edits returned ({summary or 'no summary'})")
+                return LoopResult(task, iteration, "no_patch", "\n".join(report_lines), last_test_output)
+
+            try:
+                touched = apply_edits(self.workspace_path, edits, self.config.workflow.target_paths)
+            except PatchError as exc:
+                report_lines.append(f"{builder}: could not apply edits: {exc}")
+                return LoopResult(task, iteration, "patch_failed", "\n".join(report_lines), last_test_output)
+
+            relative_touched = [p.relative_to(self.workspace_path).as_posix() for p in touched]
+            report_lines.append(
+                f"{builder}: {summary or 'no summary'} "
+                f"({len(edits)} edit(s) in {len(touched)} file(s))"
+            )
+            report_lines.extend(f"  changed: {path}" for path in relative_touched)
+
+            commit = self._git(
+                "commit",
+                "-m",
+                f"agent: {summary or task[:72]}",
+                "--",
+                *relative_touched,
+            )
+            if commit.returncode != 0:
+                report_lines.append(f"git commit failed: {commit.stderr.strip()}")
+            else:
+                report_lines.append(f"Committed on {branch_name}: {commit.stdout.strip().splitlines()[0]}")
+
+            review_prompt = self._role_prompt("reviewer", task, iteration, last_test_output, context)
+            review_prompt += "\n\nEdits applied:\n" + "\n".join(
+                f"- {edit.path}: {self._summarize(edit.replace, 120)}" for edit in edits
+            )
+            try:
+                review = self._require_llm("reviewer", review_prompt)
+            except Exception as exc:  # noqa: BLE001
+                return self._llm_failed(task, iteration, report_lines, exc, last_test_output)
+            report_lines.append(f"reviewer: {self._summarize(review)}")
 
             test_code, test_output = self.run_commands(self.config.workflow.test_commands)
+            if test_code != 0 and not test_output:
+                test_output = f"Tests failed with exit code {test_code} and no output."
             last_test_output = test_output
             if test_code == 0:
                 deploy_code, deploy_output = self.run_commands(self.config.workflow.deploy_commands)
                 if deploy_code != 0:
                     report_lines.append("Deploy failed:")
-                    report_lines.append(deploy_output)
+                    report_lines.append(self._truncate(deploy_output, REPORT_TEST_CHARS))
                     return LoopResult(task, iteration, "deploy_failed", "\n".join(report_lines), deploy_output)
 
                 smoke_code, smoke_output = self.run_commands(self.config.workflow.smoke_commands)
                 if smoke_code != 0:
                     report_lines.append("Smoke test failed:")
-                    report_lines.append(smoke_output)
+                    report_lines.append(self._truncate(smoke_output, REPORT_TEST_CHARS))
                     return LoopResult(task, iteration, "smoke_failed", "\n".join(report_lines), smoke_output)
 
                 report_lines.append("All checks passed.")
                 return LoopResult(task, iteration, "passed", "\n".join(report_lines), smoke_output)
 
             report_lines.append("Test failure:")
-            report_lines.append(test_output)
+            report_lines.append(self._truncate(test_output, REPORT_TEST_CHARS))
             report_lines.append("Retrying with fix guidance in the next iteration.")
 
-        return LoopResult(task, self.config.workflow.max_iterations, "failed", "\n".join(report_lines), last_test_output)
+        return LoopResult(
+            task,
+            self.config.workflow.max_iterations,
+            "failed",
+            "\n".join(report_lines),
+            last_test_output,
+        )
+
+    @staticmethod
+    def _llm_failed(
+        task: str,
+        iteration: int,
+        report_lines: list[str],
+        exc: Exception,
+        last_test_output: str,
+    ) -> LoopResult:
+        report_lines.append("LLM failure:")
+        report_lines.append(str(exc))
+        report_lines.append(
+            "Verify OLLAMA_BASE_URL, ensure Ollama is reachable, and confirm configured models are installed."
+        )
+        return LoopResult(task, iteration, "llm_failed", "\n".join(report_lines), last_test_output)

@@ -5,6 +5,7 @@ from agentic_dev_team.config import load_config
 
 def test_load_config_reads_defaults(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    monkeypatch.delenv("WORKSPACE_PATH", raising=False)
     monkeypatch.delenv("MAX_ITERATIONS", raising=False)
     monkeypatch.delenv("MAX_FILES_PER_PATCH", raising=False)
 
@@ -34,4 +35,21 @@ workflow:
     assert config.ollama.models["planner"] == "qwen2.5-coder:7b"
     assert config.workflow.max_iterations == 3
     assert config.workflow.max_files_per_patch == 4
-    assert config.workflow.target_paths == ["api", "thedoreyclient"]
+    assert config.workflow.target_paths == ["frontend/src", "frontend/src-tauri/src", "scripts"]
+    assert config.workflow.workspace_path == "../dorey-htpc"
+
+
+def test_default_config_targets_dorey_htpc(monkeypatch) -> None:
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    monkeypatch.delenv("WORKSPACE_PATH", raising=False)
+    monkeypatch.delenv("MAX_ITERATIONS", raising=False)
+    monkeypatch.delenv("MAX_FILES_PER_PATCH", raising=False)
+
+    config_path = Path(__file__).resolve().parents[1] / "config" / "defaults.yaml"
+    config = load_config(config_path)
+
+    assert config.workflow.workspace_path == "../dorey-htpc"
+    assert "frontend/src" in config.workflow.target_paths
+    assert config.workflow.test_commands == ["bash scripts/ci-local.sh"]
+    assert any("192.168.1.238:8780" in command for command in config.workflow.smoke_commands)
+    assert config.workflow.deploy_commands == []

@@ -12,6 +12,8 @@ import yaml
 class OllamaSettings:
     base_url: str
     models: dict[str, str]
+    num_ctx: int = 8192
+    num_predict: int = 1024
 
 
 @dataclass(slots=True)
@@ -22,6 +24,7 @@ class WorkflowSettings:
     smoke_commands: list[str]
     deploy_commands: list[str]
     target_paths: list[str] = field(default_factory=list)
+    workspace_path: str = "../dorey-htpc"
 
 
 @dataclass(slots=True)
@@ -50,13 +53,32 @@ def load_config(path: Path | str = Path("config/defaults.yaml")) -> AppConfig:
     workflow = WorkflowSettings(
         max_iterations=int(os.getenv("MAX_ITERATIONS", workflow_data.get("max_iterations", 5))),
         max_files_per_patch=int(os.getenv("MAX_FILES_PER_PATCH", workflow_data.get("max_files_per_patch", 8))),
-        target_paths=list(workflow_data.get("target_paths", ["api", "thedoreyclient"])),
-        test_commands=list(workflow_data.get("test_commands", ["python -m pytest -q"])),
-        smoke_commands=list(workflow_data.get("smoke_commands", ["python -m pytest -q tests/test_config.py"])),
-        deploy_commands=list(workflow_data.get("deploy_commands", ["docker compose up -d --build"])),
+        target_paths=list(
+            workflow_data.get(
+                "target_paths",
+                ["frontend/src", "frontend/src-tauri/src", "scripts"],
+            )
+        ),
+        workspace_path=str(
+            os.getenv("WORKSPACE_PATH")
+            or workflow_data.get("workspace_path", "../dorey-htpc")
+        ),
+        test_commands=list(workflow_data.get("test_commands", ["bash scripts/ci-local.sh"])),
+        smoke_commands=list(
+            workflow_data.get(
+                "smoke_commands",
+                ["curl -fsS -o /dev/null http://192.168.1.238:8780/"],
+            )
+        ),
+        deploy_commands=list(workflow_data.get("deploy_commands", [])),
     )
 
     return AppConfig(
-        ollama=OllamaSettings(base_url=base_url, models=models),
+        ollama=OllamaSettings(
+            base_url=base_url,
+            models=models,
+            num_ctx=int(ollama_data.get("num_ctx", 8192)),
+            num_predict=int(ollama_data.get("num_predict", 1024)),
+        ),
         workflow=workflow,
     )

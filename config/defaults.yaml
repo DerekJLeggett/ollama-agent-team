@@ -1,20 +1,30 @@
 ollama:
   base_url: http://localhost:11434
+  # Cap the context window and reply length. Without num_ctx, models that
+  # default to a large context (qwen3.5) spill to CPU and get slow.
+  num_ctx: 8192
+  num_predict: 1024
   models:
-    planner: qwen3.5:latest
-    implementer: codellama:latest
-    reviewer: qwen3.5:latest
-    fixer: codellama:latest
-    triage: llama3.2:1b
+    planner: qwen3.5:4b
+    implementer: qwen3:1.7b
+    reviewer: qwen3.5:4b
+    fixer: qwen3:1.7b
+    triage: llama3.2:3b
 workflow:
+  # TheDorey checkout that the agent team works on.
+  workspace_path: ../dorey-htpc
   max_iterations: 5
   max_files_per_patch: 8
   target_paths:
-    - api
-    - thedoreyclient
+    - frontend/src
+    - frontend/src-tauri/src
+    - scripts
   test_commands:
-    - python -c "import pathlib,sys; req=['api','thedoreyclient']; miss=[p for p in req if not pathlib.Path(p).exists()]; print('found target modules' if not miss else 'missing target modules: ' + ','.join(miss)); sys.exit(0 if not miss else 1)"
+    - bash scripts/ci-local.sh
   smoke_commands:
-    - python -c "import pathlib,sys; ok=pathlib.Path('api').exists() and pathlib.Path('thedoreyclient').exists(); print('smoke ok' if ok else 'smoke failed'); sys.exit(0 if ok else 1)"
-  deploy_commands:
-    - python -c "print('deploy step is repo-specific; configure real deploy commands for api and thedoreyclient')"
+    - curl -fsS -o /dev/null http://192.168.1.238:8780/
+  # Deploy is off until the edit loop is trusted. To let the loop deploy
+  # to minime, uncomment this command:
+  # deploy_commands:
+  #   - THEDOREY_DEPLOY_HOST=minime THEDOREY_DEPLOY_DIR=dorey-htpc THEDOREY_DEPLOY_PACKAGE=server bash scripts/deploy-headless.sh
+  deploy_commands: []
