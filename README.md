@@ -126,12 +126,14 @@ With `--click`, it also presses up to `--clicks-per-page` visible controls that 
 
 For each page it records: status, title, load time, console errors, page errors, failed requests (HTTP 400+ or failed), button count, buttons with no name/`aria-label`/`title` (from `textContent`, so hidden buttons with text count as named), images without `alt`, sideways overflow, page height against the viewport, and a short text sample. `--viewport WIDTHxHEIGHT` sets the browser size (default `1280x720`).
 
+`--viewports 1280x720,390x844` runs the crawl once per size and writes one report with every page. The page table shows each page's size, and when there is more than one size each finding message ends with `(at WIDTHxHEIGHT)`. Screenshots are named `screens/page-WIDTHxHEIGHT-NN.png`.
+
 Layout usage findings:
 
 - `layout-scrolls-y` (warn): page height is more than the viewport plus 16 px, so content below the fold needs scrolling.
 - With `--content-selector <css>`, the explorer measures the first element that matches on each page: `content-missing` (warn) if none matches, `content-overflow` (warn) if its box goes past the right or bottom edge of the viewport, and `content-underuse` (warn) if its box covers less than 50% of the viewport area.
 
-Rule findings (`error` / `warn`) are written next to the page table. The `explorer` model (`qwen3.5:4b`) then gives up to 5 recommendations from those facts. Output goes to `explore-out/<UTC stamp>/report.json` and `report.md`; `--screenshots` adds `screens/page-NN.png` and a Screenshots section with relative image links in `report.md`. `--no-model` skips the model call. The command exits 1 when any `error` finding exists, 0 otherwise.
+Rule findings (`error` / `warn`) are written next to the page table. The `explorer` model (`qwen3.5:4b`) then gives up to 5 recommendations from those facts. Output goes to `explore-out/<UTC stamp>/report.json` and `report.md`; `--screenshots` adds `screens/page-NN.png` (or `page-WIDTHxHEIGHT-NN.png` with `--viewports`) and a Screenshots section with relative image links in `report.md`. `--no-model` skips the model call. The command exits 1 when any `error` finding exists, 0 otherwise.
 
 `agent-team explore-compare --old <report.json> --new <report.json>` lists findings that are new in the newer report, findings that are fixed since the older report, and pages added or gone. Findings match on kind, URL and message. Exit 1 when a new `error` finding exists. `--out <file>` writes the diff as JSON.
 

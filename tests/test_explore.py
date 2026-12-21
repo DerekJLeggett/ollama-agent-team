@@ -6,6 +6,7 @@ from agentic_dev_team.explore import (
     PageReport,
     compare_reports,
     findings_from_pages,
+    merge_reports,
     normalize_url,
     parse_viewport,
     recommend_explore,
@@ -230,6 +231,57 @@ def test_findings_report_scrolling_and_content_box_problems() -> None:
     assert "1186x630" in overflow_message
     assert "125 px below the bottom edge" in overflow_message
     assert "right edge" not in overflow_message
+
+
+def test_merge_reports_keeps_each_viewport_and_tags_findings() -> None:
+    desktop = _page(
+        overflow_x=True,
+        viewport_width=1280,
+        viewport_height=720,
+    )
+    phone = _page(
+        url="http://box:8780/home",
+        overflow_x=True,
+        unnamed_buttons=1,
+        viewport_width=390,
+        viewport_height=844,
+    )
+    first = ExploreReport(
+        start_url="http://box:8780/",
+        pages=[desktop],
+        findings=findings_from_pages([desktop]),
+        skipped_links=1,
+    )
+    second = ExploreReport(
+        start_url="http://box:8780/",
+        pages=[phone],
+        findings=findings_from_pages([phone]),
+        skipped_links=2,
+    )
+
+    merged = merge_reports([first, second])
+
+    assert len(merged.pages) == 2
+    assert merged.skipped_links == 3
+    overflow = [f for f in merged.findings if f.kind == "layout-overflow-x"]
+    assert any("1280 px viewport (at 1280x720)" in f.message for f in overflow)
+    assert any("390 px viewport (at 390x844)" in f.message for f in overflow)
+    named = [f for f in merged.findings if f.kind == "a11y-button-name"]
+    assert named and named[0].message.endswith("(at 390x844)")
+    assert len(merged.findings) == len(first.findings) + len(second.findings)
+
+    single = merge_reports([first])
+    assert single.findings[0].message == first.findings[0].message
+
+
+def test_markdown_shows_viewport_column() -> None:
+    page = _page(viewport_width=1280, viewport_height=720)
+    report = ExploreReport(start_url="http://box:8780/", pages=[page], findings=[])
+
+    markdown = report_to_markdown(report, "advice")
+
+    assert "| Viewport |" in markdown
+    assert "| 1280x720 |" in markdown
 
 
 def test_measure_js_names_hidden_controls_by_text_content() -> None:

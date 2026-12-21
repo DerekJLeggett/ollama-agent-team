@@ -213,9 +213,12 @@ def findings_from_pages(pages: list[PageReport]) -> list[Finding]:
                 )
             )
         if page.overflow_x:
-            findings.append(
-                Finding("warn", "layout-overflow-x", page.url, "page scrolls sideways at this viewport")
+            message = (
+                f"page scrolls sideways at the {page.viewport_width} px viewport"
+                if page.viewport_width
+                else "page scrolls sideways at this viewport"
             )
+            findings.append(Finding("warn", "layout-overflow-x", page.url, message))
         if not page.title.strip():
             findings.append(Finding("warn", "missing-title", page.url, "page has no title"))
         if len(page.text_sample.strip()) < 20:
@@ -240,7 +243,12 @@ def findings_from_pages(pages: list[PageReport]) -> list[Finding]:
                         "warn",
                         "content-missing",
                         page.url,
-                        f"content selector '{page.content_selector}' matched no element",
+                        f"content selector '{page.content_selector}' matched no element"
+                        + (
+                            f" in a {page.viewport_width}x{page.viewport_height} viewport"
+                            if page.viewport_width and page.viewport_height
+                            else ""
+                        ),
                     )
                 )
             else:
@@ -274,7 +282,8 @@ def findings_from_pages(pages: list[PageReport]) -> list[Finding]:
                                 "warn",
                                 "content-underuse",
                                 page.url,
-                                f"content '{page.content_selector}' covers {coverage:.0%} of the viewport",
+                                f"content '{page.content_selector}' covers {coverage:.0%} "
+                                f"of the {vw}x{vh} viewport",
                             )
                         )
         for click in page.clicks:
@@ -413,6 +422,7 @@ def explore_site(
     click_controls: bool = False,
     clicks_per_page: int = 3,
     content_selector: str | None = None,
+    screenshot_prefix: str = "page",
 ) -> ExploreReport:
     """Open the start URL and follow same-origin links. Never clicks buttons."""
     try:
@@ -486,7 +496,7 @@ def explore_site(
                 shot_path: str | None = None
                 if shots and not error_text:
                     try:
-                        target = shots / f"page-{len(pages) + 1:02d}.png"
+                        target = shots / f"{screenshot_prefix}-{len(pages) + 1:02d}.png"
                         page.screenshot(path=str(target), full_page=False)
                         shot_path = str(target)
                     except PlaywrightError:
@@ -562,6 +572,35 @@ def explore_site(
     )
 
 
+def merge_reports(reports: list[ExploreReport]) -> ExploreReport:
+    """Merge crawl results from several viewports into one report."""
+    if not reports:
+        raise ValueError("No reports to merge")
+    pages: list[PageReport] = []
+    findings: list[Finding] = []
+    skipped = 0
+    multiple = len(reports) > 1
+    for report in reports:
+        pages.extend(report.pages)
+        skipped += report.skipped_links
+        label = ""
+        if report.pages:
+            first = report.pages[0]
+            if first.viewport_width and first.viewport_height:
+                label = f"{first.viewport_width}x{first.viewport_height}"
+        for finding in report.findings:
+            message = finding.message
+            if multiple and label:
+                message = f"{message} (at {label})"
+            findings.append(Finding(finding.severity, finding.kind, finding.url, message))
+    return ExploreReport(
+        start_url=reports[0].start_url,
+        pages=pages,
+        findings=findings,
+        skipped_links=skipped,
+    )
+
+
 def _facts_text(report: ExploreReport, max_chars: int = 8000) -> str:
     lines: list[str] = [
         f"Start URL: {report.start_url}",
@@ -591,6 +630,7 @@ def _facts_text(report: ExploreReport, max_chars: int = 8000) -> str:
                     "images_without_alt": page.images_without_alt,
                     "overflow_x": page.overflow_x,
                     "scroll_height": page.scroll_height,
+                    "viewport_width": page.viewport_width,
                     "viewport_height": page.viewport_height,
                     "content_selector": page.content_selector,
                     "content_box": page.content_box,
@@ -660,16 +700,21 @@ def report_to_markdown(report: ExploreReport, recommendations: str) -> str:
         "",
         "## Pages",
         "",
-        "| URL | Status | Title | Load ms | Buttons | Unnamed buttons | Images no alt | Overflow X | Clicks | Page height |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| URL | Status | Title | Load ms | Buttons | Unnamed buttons | Images no alt | Overflow X | Clicks | Page height | Viewport |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for page in report.pages:
         title = page.title.replace("|", "/")[:60]
+        viewport = (
+            f"{page.viewport_width}x{page.viewport_height}"
+            if page.viewport_width and page.viewport_height
+            else "-"
+        )
         lines.append(
             f"| {page.url} | {page.status if page.status is not None else 'failed'} | {title} | "
             f"{page.load_ms} | {page.buttons} | {page.unnamed_buttons} | "
             f"{page.images_without_alt} | {page.overflow_x} | {len(page.clicks)} | "
-            f"{page.scroll_height} |"
+            f"{page.scroll_height} | {viewport} |"
         )
     lines.extend(["", "## Findings", ""])
     if report.findings:
@@ -684,7 +729,12 @@ def report_to_markdown(report: ExploreReport, recommendations: str) -> str:
         lines.extend(["", "## Screenshots", ""])
         for page in shots:
             name = Path(page.screenshot or "").name
-            lines.append(f"### {page.url}")
+            label = (
+                f" ({page.viewport_width}x{page.viewport_height})"
+                if page.viewport_width and page.viewport_height
+                else ""
+            )
+            lines.append(f"### {page.url}{label}")
             lines.append("")
             lines.append(f"![{page.title or page.url}](screens/{name})")
             lines.append("")

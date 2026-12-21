@@ -14,6 +14,7 @@ from .diagnostics import fetch_ollama_models, missing_models, workspace_git_stat
 from .explore import (
     compare_reports,
     explore_site,
+    merge_reports,
     parse_viewport,
     recommend_explore,
     report_to_dict,
@@ -153,6 +154,11 @@ def explore(
     ),
     clicks_per_page: int = typer.Option(3, "--clicks-per-page", help="Max safe controls to press per page."),
     viewport: str = typer.Option("1280x720", "--viewport", help="Viewport size as WIDTHxHEIGHT."),
+    viewports: Optional[str] = typer.Option(
+        None,
+        "--viewports",
+        help="Comma-separated viewport sizes, e.g. 1280x720,390x844. Overrides --viewport.",
+    ),
     content_selector: Optional[str] = typer.Option(
         None,
         "--content-selector",
@@ -167,22 +173,30 @@ def explore(
     out_dir = out / stamp
     shots = out_dir / "screens" if screenshots else None
     try:
-        width, height = parse_viewport(viewport)
+        sizes = [parse_viewport(part.strip()) for part in viewports.split(",") if part.strip()] if viewports else []
+        if not sizes:
+            sizes = [parse_viewport(viewport)]
+        sizes = list(dict.fromkeys(sizes))
     except ValueError as exc:
         console.print(Panel(str(exc), title="Explore failed"))
         raise typer.Exit(code=2)
     try:
-        report = explore_site(
-            url,
-            max_pages=max_pages,
-            max_depth=max_depth,
-            settle_ms=settle_ms,
-            screenshot_dir=shots,
-            click_controls=click,
-            clicks_per_page=clicks_per_page,
-            viewport=(width, height),
-            content_selector=content_selector,
-        )
+        per_viewport = [
+            explore_site(
+                url,
+                max_pages=max_pages,
+                max_depth=max_depth,
+                settle_ms=settle_ms,
+                screenshot_dir=shots,
+                click_controls=click,
+                clicks_per_page=clicks_per_page,
+                viewport=(width, height),
+                content_selector=content_selector,
+                screenshot_prefix=f"page-{width}x{height}" if len(sizes) > 1 else "page",
+            )
+            for width, height in sizes
+        ]
+        report = merge_reports(per_viewport)
     except RuntimeError as exc:
         console.print(Panel(str(exc), title="Explore failed"))
         raise typer.Exit(code=2)
@@ -208,6 +222,7 @@ def explore(
     warns = sum(1 for finding in report.findings if finding.severity == "warn")
     console.print(Panel.fit(
         f"Start URL: {report.start_url}\n"
+        f"Viewports: {', '.join(f'{w}x{h}' for w, h in sizes)}\n"
         f"Pages visited: {len(report.pages)}\n"
         f"Findings: {len(report.findings)} ({errors} error, {warns} warn)\n"
         f"Files: {json_path} , {md_path}\n"
