@@ -9,6 +9,7 @@ from rich.panel import Panel
 
 from .config import load_config
 from .diagnostics import fetch_ollama_models, missing_models, workspace_git_state
+from .retro import review_runs
 from .triage import triage_regressions
 from .workflow import AgentTeam
 
@@ -125,6 +126,23 @@ def plan(
     names = ", ".join(p.relative_to(root).as_posix() for p in context.files) or "none"
     console.print(Panel.fit(f"Context files: {names}", title="Plan context"))
     console.print(Panel(answer, title="Plan"))
+
+
+@app.command("test-agent")
+def test_agent(
+    report: list[Path] = typer.Option(
+        [], "--report", help="Run report or log to review. Repeatable."
+    ),
+    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+) -> None:
+    """Ask the test agent for workflow improvements based on run logs."""
+    settings = load_config(config)
+    answer, files = review_runs(settings, report)
+    if not files:
+        console.print(Panel.fit(answer, title="Test agent: nothing to read"))
+        return
+    names = ", ".join(str(path) for path in files)
+    console.print(Panel(answer, title=f"Test agent: {len(files)} report(s): {names}"))
 
 
 @app.command()

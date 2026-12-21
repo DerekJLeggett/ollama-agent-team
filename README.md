@@ -45,6 +45,7 @@ ollama list
 agent-team doctor                     # Ollama, models, workspace state
 agent-team plan --task "..."           # plan only: no branch, no edits, no tests
 agent-team triage
+agent-team test-agent --report run1.log --report run2.log   # process advice
 agent-team run --task "Describe the change to make in theDorey"
 agent-team run --task "..." --file frontend/src/app/app.ts
 agent-team run --task "Fix the failing test" --test-output failing.log
@@ -108,10 +109,14 @@ For each iteration:
 
 The planner and builder prompts tell the model to fix the root cause and not to change test expectations to match wrong output unless the task asks for it.
 
-The loop does not push or open a PR unless you pass `--push` or `--pr`. `--pr` needs the `gh` command and an authenticated GitHub login; it opens the PR against the repo's default branch. The default models use `llama3.1:8b` for `implementer` and `fixer`, `qwen3.5:4b` for `planner` and `reviewer`, and `llama3.2:3b` for `triage`. It stops with these statuses on failure:
+The loop does not push or open a PR unless you pass `--push` or `--pr`. `--pr` needs the `gh` command and an authenticated GitHub login; it opens the PR against the repo's default branch. The default models use `llama3.1:8b` for `implementer` and `fixer`, `qwen3.5:4b` for `planner`, `reviewer` and `test_agent`, and `llama3.2:3b` for `triage`. It stops with these statuses on failure:
 `not_a_git_repo`, `dirty_workspace`, `branch_failed`, `git_failed`, `llm_failed`, `patch_failed`, `no_patch`, `deploy_failed`, `smoke_failed`, `push_failed`, `pr_failed`, `failed`.
 
 The loop needs a clean working tree. It refuses to run when there are uncommitted changes, so its patch never mixes with your own work.
+
+## Test agent (process review)
+
+`agent-team test-agent --report <log> [--report <log> ...]` reads one or more run logs or reports and asks the `test_agent` model for up to 5 concrete workflow improvements. Each item names the problem seen in the report, the recommendation, and where to change it (prompt, context, patch handling, test handling, model/config, or docs). It is read-only and sends at most 10,000 characters per report, keeping the start and end. It does not edit code or change config.
 
 ## Triage regressions
 
@@ -153,7 +158,7 @@ The client sets `num_ctx: 8192`, `num_predict: 1024`, and `reasoning=False` (thi
 
 ## Project layout
 
-- `src/agentic_dev_team/` core orchestration code (`cli.py`, `config.py`, `context.py`, `diagnostics.py`, `llm.py`, `patches.py`, `triage.py`, `workflow.py`)
+- `src/agentic_dev_team/` core orchestration code (`cli.py`, `config.py`, `context.py`, `diagnostics.py`, `llm.py`, `patches.py`, `retro.py`, `triage.py`, `workflow.py`)
 - `config/defaults.yaml` model and workflow defaults
 - `tests/` starter tests
 - `docker-compose.yml` local service stack

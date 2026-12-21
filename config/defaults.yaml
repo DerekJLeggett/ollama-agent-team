@@ -10,6 +10,7 @@ ollama:
     reviewer: qwen3.5:4b
     fixer: llama3.1:8b
     triage: llama3.2:3b
+    test_agent: qwen3.5:4b
 workflow:
   # TheDorey checkout that the agent team works on.
   workspace_path: ../dorey-htpc

@@ -21,7 +21,9 @@ EDIT_JSON_RULE = (
     '"find": "<exact existing text>", "replace": "<new text>"}]}\n'
     "Rules: each 'find' must be an exact copy of text that appears once in the file. "
     "Use the smallest find text that is unique. Do not edit more than "
-    "MAX_FILES file(s). Fix the root cause; do not change test expectations to match "
+    "MAX_FILES file(s). Before you answer, check that each 'replace' text keeps valid "
+    "syntax, with correct indentation and no duplicated lines or arguments. "
+    "Fix the root cause; do not change test expectations to match "
     "wrong output unless the task explicitly asks for that. "
     "If no change is needed, return an empty edits list.\n"
 )
