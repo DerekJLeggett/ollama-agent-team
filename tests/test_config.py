@@ -54,3 +54,4 @@ def test_default_config_targets_dorey_htpc(monkeypatch) -> None:
     assert any("192.168.1.238:8780" in command for command in config.workflow.smoke_commands)
     assert config.workflow.deploy_commands == []
     assert "test_agent" in config.ollama.models
+    assert "explorer" in config.ollama.models

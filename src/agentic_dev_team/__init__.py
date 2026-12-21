@@ -3,6 +3,16 @@
 from .config import AppConfig, load_config
 from .context import CodeContext, gather_context
 from .diagnostics import fetch_ollama_models, missing_models, workspace_git_state
+from .explore import (
+    ExploreReport,
+    Finding,
+    PageReport,
+    explore_site,
+    findings_from_pages,
+    recommend_explore,
+    report_to_dict,
+    report_to_markdown,
+)
 from .retro import review_runs
 from .patches import PatchEdit, PatchError, apply_edits, parse_edits
 from .triage import triage_regressions
@@ -12,15 +22,23 @@ __all__ = [
     "AppConfig",
     "AgentTeam",
     "CodeContext",
+    "ExploreReport",
+    "Finding",
     "LoopResult",
+    "PageReport",
     "PatchEdit",
     "PatchError",
     "apply_edits",
+    "explore_site",
     "fetch_ollama_models",
+    "findings_from_pages",
     "gather_context",
     "load_config",
     "missing_models",
     "parse_edits",
+    "recommend_explore",
+    "report_to_dict",
+    "report_to_markdown",
     "review_runs",
     "triage_regressions",
     "workspace_git_state",

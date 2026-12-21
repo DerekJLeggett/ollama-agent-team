@@ -46,6 +46,7 @@ agent-team doctor                     # Ollama, models, workspace state
 agent-team plan --task "..."           # plan only: no branch, no edits, no tests
 agent-team triage
 agent-team test-agent --report run1.log --report run2.log   # process advice
+agent-team explore --url http://192.168.1.238:8780 --max-pages 12 --screenshots
 agent-team run --task "Describe the change to make in theDorey"
 agent-team run --task "..." --file frontend/src/app/app.ts
 agent-team run --task "Fix the failing test" --test-output failing.log
@@ -114,6 +115,21 @@ The loop does not push or open a PR unless you pass `--push` or `--pr`. `--pr` n
 
 The loop needs a clean working tree. It refuses to run when there are uncommitted changes, so its patch never mixes with your own work.
 
+## Exploratory browser tester
+
+`agent-team explore --url <start>` opens the running app in headless Chromium (Playwright). It follows same-origin links from the start page up to `--max-pages` and `--max-depth`, measures each page, and writes a report. It never clicks action buttons, skips asset links, external links and link paths with `logout`, `delete`, `remove`, `reset` or `drop`.
+
+For each page it records: status, title, load time, console errors, page errors, failed requests (HTTP 400+ or failed), button count, buttons with no name/`aria-label`/`title`, images without `alt`, sideways overflow at the viewport, and a short text sample.
+
+Rule findings (`error` / `warn`) are written next to the page table. The `explorer` model (`qwen3.5:4b`) then gives up to 5 recommendations from those facts. Output goes to `explore-out/<UTC stamp>/report.json` and `report.md`; `--screenshots` adds `screens/page-NN.png`. `--no-model` skips the model call. The command exits 1 when any `error` finding exists, 0 otherwise.
+
+Playwright is an optional extra:
+
+```bash
+pip install -e ".[dev,explore]"
+python -m playwright install chromium
+```
+
 ## Test agent (process review)
 
 `agent-team test-agent --report <log> [--report <log> ...]` reads one or more run logs or reports and asks the `test_agent` model for up to 5 concrete workflow improvements. Each item names the problem seen in the report, the recommendation, and where to change it (prompt, context, patch handling, test handling, model/config, or docs). It is read-only and sends at most 10,000 characters per report, keeping the start and end. It does not edit code or change config.
@@ -158,7 +174,7 @@ The client sets `num_ctx: 8192`, `num_predict: 1024`, and `reasoning=False` (thi
 
 ## Project layout
 
-- `src/agentic_dev_team/` core orchestration code (`cli.py`, `config.py`, `context.py`, `diagnostics.py`, `llm.py`, `patches.py`, `retro.py`, `triage.py`, `workflow.py`)
+- `src/agentic_dev_team/` core orchestration code (`cli.py`, `config.py`, `context.py`, `diagnostics.py`, `explore.py`, `llm.py`, `patches.py`, `retro.py`, `triage.py`, `workflow.py`)
 - `config/defaults.yaml` model and workflow defaults
 - `tests/` starter tests
 - `docker-compose.yml` local service stack

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
+import time
 from typing import Optional
 
 import typer
@@ -9,6 +11,7 @@ from rich.panel import Panel
 
 from .config import load_config
 from .diagnostics import fetch_ollama_models, missing_models, workspace_git_state
+from .explore import explore_site, recommend_explore, report_to_dict, report_to_markdown
 from .retro import review_runs
 from .triage import triage_regressions
 from .workflow import AgentTeam
@@ -126,6 +129,73 @@ def plan(
     names = ", ".join(p.relative_to(root).as_posix() for p in context.files) or "none"
     console.print(Panel.fit(f"Context files: {names}", title="Plan context"))
     console.print(Panel(answer, title="Plan"))
+
+
+@app.command()
+def explore(
+    url: str = typer.Option(..., "--url", "-u", help="Start URL to explore."),
+    max_pages: int = typer.Option(12, "--max-pages", help="Maximum pages to visit."),
+    max_depth: int = typer.Option(2, "--max-depth", help="Maximum link depth from the start URL."),
+    settle_ms: int = typer.Option(1000, "--settle-ms", help="Wait after load before measuring."),
+    out: Path = typer.Option(Path("explore-out"), "--out", help="Folder for the JSON, Markdown and screenshots."),
+    screenshots: bool = typer.Option(False, "--screenshots", help="Save one screenshot per page."),
+    no_model: bool = typer.Option(False, "--no-model", help="Skip model recommendations."),
+    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+) -> None:
+    """Explore a running web app in headless Chromium and suggest improvements."""
+    settings = load_config(config)
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    out_dir = out / stamp
+    shots = out_dir / "screens" if screenshots else None
+    try:
+        report = explore_site(
+            url,
+            max_pages=max_pages,
+            max_depth=max_depth,
+            settle_ms=settle_ms,
+            screenshot_dir=shots,
+        )
+    except RuntimeError as exc:
+        console.print(Panel(str(exc), title="Explore failed"))
+        raise typer.Exit(code=2)
+
+    if no_model:
+        recommendations = "Model recommendations skipped (--no-model)."
+    else:
+        try:
+            recommendations = recommend_explore(settings, report)
+        except Exception as exc:  # noqa: BLE001
+            recommendations = f"Model recommendations failed: {exc}"
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = out_dir / "report.json"
+    md_path = out_dir / "report.md"
+    json_path.write_text(
+        json.dumps(report_to_dict(report, recommendations), indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    md_path.write_text(report_to_markdown(report, recommendations), encoding="utf-8")
+
+    errors = sum(1 for finding in report.findings if finding.severity == "error")
+    warns = sum(1 for finding in report.findings if finding.severity == "warn")
+    console.print(Panel.fit(
+        f"Start URL: {report.start_url}\n"
+        f"Pages visited: {len(report.pages)}\n"
+        f"Findings: {len(report.findings)} ({errors} error, {warns} warn)\n"
+        f"Files: {json_path} , {md_path}\n"
+        f"Screenshots: {shots if shots else 'off'}",
+        title="Explore result",
+    ))
+    if report.findings:
+        lines = [
+            f"[{f.severity}] {f.kind} {f.url}: {f.message}" for f in report.findings[:25]
+        ]
+        if len(report.findings) > 25:
+            lines.append(f"... and {len(report.findings) - 25} more in {md_path}")
+        console.print(Panel("\n".join(lines), title="Findings"))
+    console.print(Panel(recommendations, title="Recommendations"))
+    if errors:
+        raise typer.Exit(code=1)
 
 
 @app.command("test-agent")
