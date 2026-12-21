@@ -10,6 +10,7 @@ from agentic_dev_team.explore import (
     normalize_url,
     parse_viewport,
     recommend_explore,
+    request_failure_text,
     report_to_dict,
     report_to_markdown,
     should_visit,
@@ -282,6 +283,15 @@ def test_markdown_shows_viewport_column() -> None:
 
     assert "| Viewport |" in markdown
     assert "| 1280x720 |" in markdown
+
+
+def test_request_failure_text_skips_aborted_requests() -> None:
+    assert request_failure_text("GET", "http://box/tile.png", "net::ERR_ABORTED") is None
+    assert request_failure_text("GET", "http://box/tile.png", None) == "GET http://box/tile.png :: failed"
+    assert (
+        request_failure_text("GET", "http://box/x", "net::ERR_CONNECTION_REFUSED")
+        == "GET http://box/x :: net::ERR_CONNECTION_REFUSED"
+    )
 
 
 def test_measure_js_names_hidden_controls_by_text_content() -> None:

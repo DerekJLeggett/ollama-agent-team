@@ -174,6 +174,13 @@ def should_visit(url: str, start_url: str) -> bool:
     return True
 
 
+def request_failure_text(method: str, url: str, failure: str | None) -> str | None:
+    """Text for a failed browser request. Aborted requests are normal cancels."""
+    if failure and "ERR_ABORTED" in failure.upper():
+        return None
+    return f"{method} {url} :: {_clip(failure or 'failed')}"
+
+
 def _clip(text: str, max_chars: int = MAX_ERROR_TEXT) -> str:
     collapsed = " ".join(str(text).split())
     if len(collapsed) <= max_chars:
@@ -469,12 +476,14 @@ def explore_site(
                     if response.status >= 400
                     else None,
                 )
-                page.on(
-                    "requestfailed",
-                    lambda request: failed_requests.append(
-                        f"{request.method} {request.url} :: {_clip(request.failure or 'failed')}"
-                    ),
-                )
+                def on_request_failed(request: Any) -> None:
+                    text = request_failure_text(
+                        request.method, request.url, request.failure
+                    )
+                    if text:
+                        failed_requests.append(text)
+
+                page.on("requestfailed", on_request_failed)
 
                 status: int | None = None
                 metrics: dict[str, Any] = {}
