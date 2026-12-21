@@ -11,7 +11,13 @@ from rich.panel import Panel
 
 from .config import load_config
 from .diagnostics import fetch_ollama_models, missing_models, workspace_git_state
-from .explore import explore_site, recommend_explore, report_to_dict, report_to_markdown
+from .explore import (
+    compare_reports,
+    explore_site,
+    recommend_explore,
+    report_to_dict,
+    report_to_markdown,
+)
 from .retro import review_runs
 from .triage import triage_regressions
 from .workflow import AgentTeam
@@ -139,6 +145,12 @@ def explore(
     settle_ms: int = typer.Option(1000, "--settle-ms", help="Wait after load before measuring."),
     out: Path = typer.Option(Path("explore-out"), "--out", help="Folder for the JSON, Markdown and screenshots."),
     screenshots: bool = typer.Option(False, "--screenshots", help="Save one screenshot per page."),
+    click: bool = typer.Option(
+        False,
+        "--click",
+        help="Also press tabs, summary/details and aria-expanded controls once each.",
+    ),
+    clicks_per_page: int = typer.Option(3, "--clicks-per-page", help="Max safe controls to press per page."),
     no_model: bool = typer.Option(False, "--no-model", help="Skip model recommendations."),
     config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
 ) -> None:
@@ -154,6 +166,8 @@ def explore(
             max_depth=max_depth,
             settle_ms=settle_ms,
             screenshot_dir=shots,
+            click_controls=click,
+            clicks_per_page=clicks_per_page,
         )
     except RuntimeError as exc:
         console.print(Panel(str(exc), title="Explore failed"))
@@ -195,6 +209,49 @@ def explore(
         console.print(Panel("\n".join(lines), title="Findings"))
     console.print(Panel(recommendations, title="Recommendations"))
     if errors:
+        raise typer.Exit(code=1)
+
+
+@app.command("explore-compare")
+def explore_compare(
+    old: Path = typer.Option(..., "--old", help="Earlier report.json from explore."),
+    new: Path = typer.Option(..., "--new", help="Newer report.json from explore."),
+    out: Optional[Path] = typer.Option(None, "--out", help="Optional path for the diff JSON."),
+) -> None:
+    """Show only what changed between two explore reports."""
+    try:
+        old_data = json.loads(old.read_text(encoding="utf-8"))
+        new_data = json.loads(new.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        console.print(Panel(str(exc), title="Compare failed"))
+        raise typer.Exit(code=2)
+    diff = compare_reports(old_data, new_data)
+    if out:
+        out.write_text(json.dumps(diff, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    lines: list[str] = []
+    if diff["new_findings"]:
+        lines.append(f"New findings: {len(diff['new_findings'])}")
+        for item in diff["new_findings"]:
+            lines.append(
+                f"  + [{item.get('severity')}] {item.get('kind')} {item.get('url')}: {item.get('message')}"
+            )
+    else:
+        lines.append("New findings: none")
+    if diff["fixed_findings"]:
+        lines.append(f"Fixed since old run: {len(diff['fixed_findings'])}")
+        for item in diff["fixed_findings"]:
+            lines.append(
+                f"  - [{item.get('severity')}] {item.get('kind')} {item.get('url')}: {item.get('message')}"
+            )
+    if diff["new_pages"]:
+        lines.append("New pages: " + ", ".join(diff["new_pages"]))
+    if diff["gone_pages"]:
+        lines.append("Gone pages: " + ", ".join(diff["gone_pages"]))
+    console.print(Panel("\n".join(lines), title="Explore diff"))
+    if out:
+        console.print(f"Diff written to {out}")
+    if diff["new_error_count"]:
         raise typer.Exit(code=1)
 
 

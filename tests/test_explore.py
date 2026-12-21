@@ -1,7 +1,9 @@
 from agentic_dev_team.config import AppConfig, OllamaSettings, WorkflowSettings
 from agentic_dev_team.explore import (
+    ClickReport,
     ExploreReport,
     PageReport,
+    compare_reports,
     findings_from_pages,
     normalize_url,
     recommend_explore,
@@ -145,3 +147,63 @@ def test_report_to_markdown_and_dict_include_pages_and_advice() -> None:
     assert payload["findings"][0]["kind"] == "layout-overflow-x"
     assert payload["skipped_links"] == 2
     assert payload["recommendations"] == "1. Fix overflow."
+
+
+def test_findings_from_clicks_report_errors() -> None:
+    page = _page(
+        clicks=[
+            ClickReport(
+                label="Schedule",
+                control="button",
+                url_after="http://box:8780/home",
+                url_changed=False,
+                text_changed=True,
+                errors=["TypeError: tab failed"],
+                failed_requests=["HTTP 500 http://box:8780/api/schedule"],
+            )
+        ]
+    )
+
+    findings = findings_from_pages([page])
+    kinds = [(f.severity, f.kind) for f in findings]
+
+    assert ("error", "click-error") in kinds
+    assert ("warn", "click-failed-request") in kinds
+    assert any("after clicking 'Schedule'" in f.message for f in findings)
+
+
+def test_markdown_includes_screenshots_when_present() -> None:
+    page = _page(screenshot="/tmp/out/20261221/screens/page-01.png")
+    report = ExploreReport(start_url="http://box:8780/", pages=[page], findings=[])
+
+    markdown = report_to_markdown(report, "advice")
+
+    assert "## Screenshots" in markdown
+    assert "![Home](screens/page-01.png)" in markdown
+
+
+def test_compare_reports_lists_new_and_fixed_findings_and_pages() -> None:
+    old = {
+        "pages": [{"url": "http://box:8780/home"}, {"url": "http://box:8780/old"}],
+        "findings": [
+            {"severity": "error", "kind": "http-status", "url": "http://box:8780/a", "message": "HTTP 500"},
+            {"severity": "warn", "kind": "slow-load", "url": "http://box:8780/home", "message": "load took 4000 ms"},
+            {"severity": "error", "kind": "page-error", "url": "http://box:8780/old", "message": "not visited again"},
+        ],
+    }
+    new = {
+        "pages": [{"url": "http://box:8780/home"}, {"url": "http://box:8780/new"}],
+        "findings": [
+            {"severity": "warn", "kind": "slow-load", "url": "http://box:8780/home", "message": "load took 3500 ms"},
+            {"severity": "error", "kind": "http-status", "url": "http://box:8780/a", "message": "HTTP 500"},
+            {"severity": "error", "kind": "console-error", "url": "http://box:8780/new", "message": "boom"},
+        ],
+    }
+
+    diff = compare_reports(old, new)
+
+    assert [item["kind"] for item in diff["new_findings"]] == ["console-error"]
+    assert diff["fixed_findings"] == []
+    assert diff["new_pages"] == ["http://box:8780/new"]
+    assert diff["gone_pages"] == ["http://box:8780/old"]
+    assert diff["new_error_count"] == 1

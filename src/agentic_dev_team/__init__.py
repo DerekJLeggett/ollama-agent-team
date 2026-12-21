@@ -4,9 +4,11 @@ from .config import AppConfig, load_config
 from .context import CodeContext, gather_context
 from .diagnostics import fetch_ollama_models, missing_models, workspace_git_state
 from .explore import (
+    ClickReport,
     ExploreReport,
     Finding,
     PageReport,
+    compare_reports,
     explore_site,
     findings_from_pages,
     recommend_explore,
@@ -21,6 +23,7 @@ from .workflow import AgentTeam, LoopResult
 __all__ = [
     "AppConfig",
     "AgentTeam",
+    "ClickReport",
     "CodeContext",
     "ExploreReport",
     "Finding",
@@ -29,6 +32,7 @@ __all__ = [
     "PatchEdit",
     "PatchError",
     "apply_edits",
+    "compare_reports",
     "explore_site",
     "fetch_ollama_models",
     "findings_from_pages",

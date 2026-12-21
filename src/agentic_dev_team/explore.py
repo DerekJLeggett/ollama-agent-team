@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
 import time
@@ -21,6 +21,8 @@ SKIP_SUFFIXES = {
     ".json", ".xml", ".csv", ".txt", ".webmanifest", ".wasm",
 }
 UNSAFE_WORDS = ("logout", "signout", "sign-out", "delete", "remove", "reset", "drop")
+# Controls that only change what is shown, never what the box does.
+SAFE_CLICK_SELECTOR = '[role="tab"], summary, [aria-expanded]'
 
 MEASURE_JS = """
 () => {
@@ -52,6 +54,17 @@ MEASURE_JS = """
 
 
 @dataclass(slots=True)
+class ClickReport:
+    label: str
+    control: str
+    url_after: str
+    url_changed: bool
+    text_changed: bool
+    errors: list[str] = field(default_factory=list)
+    failed_requests: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
 class PageReport:
     url: str
     final_url: str
@@ -69,6 +82,7 @@ class PageReport:
     overflow_x: bool
     text_sample: str
     screenshot: str | None = None
+    clicks: list[ClickReport] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -163,7 +177,115 @@ def findings_from_pages(pages: list[PageReport]) -> list[Finding]:
             findings.append(
                 Finding("warn", "thin-content", page.url, "page has almost no visible text")
             )
+        for click in page.clicks:
+            for error in click.errors[:3]:
+                findings.append(
+                    Finding(
+                        "error",
+                        "click-error",
+                        page.url,
+                        f"after clicking '{click.label}': {_clip(error)}",
+                    )
+                )
+            for request in click.failed_requests[:3]:
+                findings.append(
+                    Finding(
+                        "warn",
+                        "click-failed-request",
+                        page.url,
+                        f"after clicking '{click.label}': {_clip(request)}",
+                    )
+                )
     return findings
+
+
+def _click_safe_controls(
+    page: Any,
+    max_clicks: int,
+    settle_ms: int,
+    console_errors: list[str],
+    page_errors: list[str],
+    failed_requests: list[str],
+) -> list[ClickReport]:
+    """Click tabs and expandable controls once each. Stop if the page navigates."""
+    results: list[ClickReport] = []
+    seen_labels: set[str] = set()
+    controls = page.locator(SAFE_CLICK_SELECTOR)
+    try:
+        total = controls.count()
+    except Exception:  # noqa: BLE001
+        return results
+    for index in range(total):
+        if len(results) >= max_clicks:
+            break
+        item = controls.nth(index)
+        try:
+            if not item.is_visible():
+                continue
+            label = (
+                item.get_attribute("aria-label")
+                or item.inner_text()
+                or item.get_attribute("title")
+                or ""
+            ).strip()
+            tag = item.evaluate("el => el.tagName.toLowerCase()")
+        except Exception:  # noqa: BLE001
+            continue
+        clean_label = _clip(label, 60) or "(no label)"
+        lowered = clean_label.lower()
+        if any(word in lowered for word in UNSAFE_WORDS) or lowered.startswith("unlabeled"):
+            continue
+        if clean_label in seen_labels:
+            continue
+        seen_labels.add(clean_label)
+
+        before_console = len(console_errors)
+        before_page_errors = len(page_errors)
+        before_failed = len(failed_requests)
+        try:
+            before = page.evaluate(MEASURE_JS) or {}
+            before_url = page.url
+            item.click(timeout=3000)
+            page.wait_for_timeout(settle_ms)
+            after = page.evaluate(MEASURE_JS) or {}
+            after_url = page.url
+        except Exception as exc:  # noqa: BLE001
+            results.append(
+                ClickReport(
+                    label=clean_label,
+                    control=str(tag),
+                    url_after=page.url,
+                    url_changed=False,
+                    text_changed=False,
+                    errors=[_clip(f"click failed: {exc}")],
+                )
+            )
+            continue
+
+        new_errors = [
+            *console_errors[before_console:],
+            *page_errors[before_page_errors:],
+        ][:5]
+        new_failed = failed_requests[before_failed:][:5]
+        url_changed = normalize_url(str(after_url)) != normalize_url(str(before_url))
+        text_changed = (
+            str(after.get("textSample", "")) != str(before.get("textSample", ""))
+            or int(after.get("buttons", 0) or 0) != int(before.get("buttons", 0) or 0)
+        )
+        results.append(
+            ClickReport(
+                label=clean_label,
+                control=str(tag),
+                url_after=normalize_url(str(after_url)),
+                url_changed=url_changed,
+                text_changed=text_changed,
+                errors=new_errors,
+                failed_requests=new_failed,
+            )
+        )
+        if url_changed:
+            break
+    return results
 
 
 def explore_site(
@@ -175,6 +297,8 @@ def explore_site(
     timeout_ms: int = 15000,
     viewport: tuple[int, int] = (1280, 720),
     screenshot_dir: Path | str | None = None,
+    click_controls: bool = False,
+    clicks_per_page: int = 3,
 ) -> ExploreReport:
     """Open the start URL and follow same-origin links. Never clicks buttons."""
     try:
@@ -256,6 +380,16 @@ def explore_site(
 
                 links = metrics.get("links") if isinstance(metrics.get("links"), list) else []
                 page_links = [str(link) for link in links if isinstance(link, str)]
+                clicks: list[ClickReport] = []
+                if click_controls and not error_text:
+                    clicks = _click_safe_controls(
+                        page,
+                        clicks_per_page,
+                        settle_ms,
+                        console_errors,
+                        page_errors,
+                        failed_requests,
+                    )
                 report = PageReport(
                     url=url,
                     final_url=normalize_url(page.url),
@@ -273,6 +407,7 @@ def explore_site(
                     overflow_x=bool(metrics.get("overflowX", False)),
                     text_sample=_clip(str(metrics.get("textSample", "") or ""), MAX_TEXT_SAMPLE),
                     screenshot=shot_path,
+                    clicks=clicks,
                 )
                 pages.append(report)
                 page.close()
@@ -329,6 +464,16 @@ def _facts_text(report: ExploreReport, max_chars: int = 8000) -> str:
                     "images_without_alt": page.images_without_alt,
                     "overflow_x": page.overflow_x,
                     "text": page.text_sample[:160],
+                    "clicks": [
+                        {
+                            "label": click.label,
+                            "control": click.control,
+                            "url_changed": click.url_changed,
+                            "text_changed": click.text_changed,
+                            "errors": click.errors,
+                        }
+                        for click in page.clicks
+                    ],
                 },
                 ensure_ascii=False,
             )
@@ -352,7 +497,8 @@ def recommend_explore(
         "You are an exploratory GUI tester for a web app. A headless Chromium browser\n"
         "walked same-origin pages, measured the DOM, and recorded console errors, page errors,\n"
         "failed requests, timings, layout overflow and accessibility gaps. The browser did not\n"
-        "click action buttons. Read the facts below and recommend improvements to the app.\n\n"
+        "click action buttons; when click results are listed, they came from tabs, summary/details\n"
+        "and aria-expanded controls only. Read the facts below and recommend improvements to the app.\n\n"
         "Rules:\n"
         "- Base every point on the facts. Do not invent pages, errors or numbers.\n"
         "- Give at most 5 items, most important first.\n"
@@ -382,15 +528,15 @@ def report_to_markdown(report: ExploreReport, recommendations: str) -> str:
         "",
         "## Pages",
         "",
-        "| URL | Status | Title | Load ms | Buttons | Unnamed buttons | Images no alt | Overflow X |",
-        "|---|---|---|---|---|---|---|---|",
+        "| URL | Status | Title | Load ms | Buttons | Unnamed buttons | Images no alt | Overflow X | Clicks |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for page in report.pages:
         title = page.title.replace("|", "/")[:60]
         lines.append(
             f"| {page.url} | {page.status if page.status is not None else 'failed'} | {title} | "
             f"{page.load_ms} | {page.buttons} | {page.unnamed_buttons} | "
-            f"{page.images_without_alt} | {page.overflow_x} |"
+            f"{page.images_without_alt} | {page.overflow_x} | {len(page.clicks)} |"
         )
     lines.extend(["", "## Findings", ""])
     if report.findings:
@@ -400,6 +546,15 @@ def report_to_markdown(report: ExploreReport, recommendations: str) -> str:
             )
     else:
         lines.append("- none")
+    shots = [page for page in report.pages if page.screenshot]
+    if shots:
+        lines.extend(["", "## Screenshots", ""])
+        for page in shots:
+            name = Path(page.screenshot or "").name
+            lines.append(f"### {page.url}")
+            lines.append("")
+            lines.append(f"![{page.title or page.url}](screens/{name})")
+            lines.append("")
     lines.extend(["", "## Recommendations", "", recommendations or "- none", ""])
     return "\n".join(lines)
 
@@ -411,4 +566,41 @@ def report_to_dict(report: ExploreReport, recommendations: str) -> dict[str, Any
         "findings": [asdict(finding) for finding in report.findings],
         "skipped_links": report.skipped_links,
         "recommendations": recommendations,
+    }
+
+
+def _finding_key(item: dict[str, Any]) -> tuple[str, str, str]:
+    kind = str(item.get("kind", ""))
+    url = str(item.get("url", ""))
+    # Load times change every run; compare slow-load by page only.
+    message = "" if kind == "slow-load" else str(item.get("message", ""))
+    return (kind, url, message)
+
+
+def compare_reports(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """Diff two report dicts: new findings, fixed findings, and page changes."""
+    old_findings = [item for item in old.get("findings", []) if isinstance(item, dict)]
+    new_findings = [item for item in new.get("findings", []) if isinstance(item, dict)]
+    old_keys = {_finding_key(item) for item in old_findings}
+    new_keys = {_finding_key(item) for item in new_findings}
+    appeared = [item for item in new_findings if _finding_key(item) not in old_keys]
+
+    old_pages = {
+        str(page.get("url", "")) for page in old.get("pages", []) if isinstance(page, dict)
+    }
+    new_pages = {
+        str(page.get("url", "")) for page in new.get("pages", []) if isinstance(page, dict)
+    }
+    # Only call a finding fixed when its page was visited again in the new run.
+    fixed = [
+        item
+        for item in old_findings
+        if _finding_key(item) not in new_keys and str(item.get("url", "")) in new_pages
+    ]
+    return {
+        "new_findings": appeared,
+        "fixed_findings": fixed,
+        "new_pages": sorted(new_pages - old_pages),
+        "gone_pages": sorted(old_pages - new_pages),
+        "new_error_count": sum(1 for item in appeared if item.get("severity") == "error"),
     }

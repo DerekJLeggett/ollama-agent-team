@@ -47,6 +47,8 @@ agent-team plan --task "..."           # plan only: no branch, no edits, no test
 agent-team triage
 agent-team test-agent --report run1.log --report run2.log   # process advice
 agent-team explore --url http://192.168.1.238:8780 --max-pages 12 --screenshots
+agent-team explore --url http://192.168.1.238:8780 --click --clicks-per-page 3
+agent-team explore-compare --old old/report.json --new new/report.json
 agent-team run --task "Describe the change to make in theDorey"
 agent-team run --task "..." --file frontend/src/app/app.ts
 agent-team run --task "Fix the failing test" --test-output failing.log
@@ -117,11 +119,15 @@ The loop needs a clean working tree. It refuses to run when there are uncommitte
 
 ## Exploratory browser tester
 
-`agent-team explore --url <start>` opens the running app in headless Chromium (Playwright). It follows same-origin links from the start page up to `--max-pages` and `--max-depth`, measures each page, and writes a report. It never clicks action buttons, skips asset links, external links and link paths with `logout`, `delete`, `remove`, `reset` or `drop`.
+`agent-team explore --url <start>` opens the running app in headless Chromium (Playwright). It follows same-origin links from the start page up to `--max-pages` and `--max-depth`, measures each page, and writes a report. By default it clicks nothing, skips asset links, external links and link paths with `logout`, `delete`, `remove`, `reset` or `drop`.
+
+With `--click`, it also presses up to `--clicks-per-page` visible controls that only change what is shown: `role="tab"`, `<summary>` (details) and `[aria-expanded]`. It never presses other buttons. For each press it records the label, URL change, text/button change, and any new console errors or failed requests. A press that navigates ends presses on that page.
 
 For each page it records: status, title, load time, console errors, page errors, failed requests (HTTP 400+ or failed), button count, buttons with no name/`aria-label`/`title`, images without `alt`, sideways overflow at the viewport, and a short text sample.
 
-Rule findings (`error` / `warn`) are written next to the page table. The `explorer` model (`qwen3.5:4b`) then gives up to 5 recommendations from those facts. Output goes to `explore-out/<UTC stamp>/report.json` and `report.md`; `--screenshots` adds `screens/page-NN.png`. `--no-model` skips the model call. The command exits 1 when any `error` finding exists, 0 otherwise.
+Rule findings (`error` / `warn`) are written next to the page table. The `explorer` model (`qwen3.5:4b`) then gives up to 5 recommendations from those facts. Output goes to `explore-out/<UTC stamp>/report.json` and `report.md`; `--screenshots` adds `screens/page-NN.png` and a Screenshots section with relative image links in `report.md`. `--no-model` skips the model call. The command exits 1 when any `error` finding exists, 0 otherwise.
+
+`agent-team explore-compare --old <report.json> --new <report.json>` lists findings that are new in the newer report, findings that are fixed since the older report, and pages added or gone. Findings match on kind, URL and message. Exit 1 when a new `error` finding exists. `--out <file>` writes the diff as JSON.
 
 Playwright is an optional extra:
 
