@@ -121,7 +121,7 @@ The loop needs a clean working tree. It refuses to run when there are uncommitte
 
 `agent-team explore --url <start>` opens the running app in headless Chromium (Playwright). It follows same-origin links from the start page up to `--max-pages` and `--max-depth`, measures each page, and writes a report. By default it clicks nothing, skips asset links, external links and link paths with `logout`, `delete`, `remove`, `reset` or `drop`.
 
-With `--click`, it also presses up to `--clicks-per-page` visible controls that only change what is shown: `role="tab"`, `<summary>` (details) and `[aria-expanded]`. It never presses other buttons. For each press it records the label, URL change, text/button change, and any new console errors or failed requests. A press that navigates ends presses on that page.
+With `--click`, it also presses up to `--clicks-per-page` visible controls that only change what is shown: `role="tab"`, `<summary>` (details) and `[aria-expanded]`. It skips `aria-haspopup` controls (dialogs and menus) and labels with `logout`, `delete`, `remove`, `reset` or `drop`. It never presses other buttons. For each press it records the label, URL change, text/button change, and any new console errors or failed requests. A press that navigates ends presses on that page. If the browser cannot click a control, that is a `warn` `click-failed` finding, not an app error; page console/page errors after a successful click are `error` `click-error` findings.
 
 For each page it records: status, title, load time, console errors, page errors, failed requests (HTTP 400+ or failed), button count, buttons with no name/`aria-label`/`title`, images without `alt`, sideways overflow at the viewport, and a short text sample.
 

@@ -62,6 +62,7 @@ class ClickReport:
     text_changed: bool
     errors: list[str] = field(default_factory=list)
     failed_requests: list[str] = field(default_factory=list)
+    failure: str | None = None
 
 
 @dataclass(slots=True)
@@ -178,6 +179,15 @@ def findings_from_pages(pages: list[PageReport]) -> list[Finding]:
                 Finding("warn", "thin-content", page.url, "page has almost no visible text")
             )
         for click in page.clicks:
+            if click.failure:
+                findings.append(
+                    Finding(
+                        "warn",
+                        "click-failed",
+                        page.url,
+                        f"after clicking '{click.label}': {_clip(click.failure)}",
+                    )
+                )
             for error in click.errors[:3]:
                 findings.append(
                     Finding(
@@ -229,7 +239,11 @@ def _click_safe_controls(
                 or ""
             ).strip()
             tag = item.evaluate("el => el.tagName.toLowerCase()")
+            haspopup = (item.get_attribute("aria-haspopup") or "").strip().lower()
         except Exception:  # noqa: BLE001
+            continue
+        # Dialog and menu triggers can open modals; leave them alone.
+        if haspopup and haspopup != "false":
             continue
         clean_label = _clip(label, 60) or "(no label)"
         lowered = clean_label.lower()
@@ -257,7 +271,7 @@ def _click_safe_controls(
                     url_after=page.url,
                     url_changed=False,
                     text_changed=False,
-                    errors=[_clip(f"click failed: {exc}")],
+                    failure=_clip(f"click failed: {exc}", 160),
                 )
             )
             continue
@@ -471,6 +485,7 @@ def _facts_text(report: ExploreReport, max_chars: int = 8000) -> str:
                             "url_changed": click.url_changed,
                             "text_changed": click.text_changed,
                             "errors": click.errors,
+                            "failure": click.failure,
                         }
                         for click in page.clicks
                     ],

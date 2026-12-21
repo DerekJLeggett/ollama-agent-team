@@ -172,6 +172,26 @@ def test_findings_from_clicks_report_errors() -> None:
     assert any("after clicking 'Schedule'" in f.message for f in findings)
 
 
+def test_click_timeout_is_a_warning_not_an_app_error() -> None:
+    page = _page(
+        clicks=[
+            ClickReport(
+                label="Switch profile",
+                control="button",
+                url_after="http://box:8780/home",
+                url_changed=False,
+                text_changed=False,
+                failure="click failed: Timeout 3000ms exceeded",
+            )
+        ]
+    )
+
+    findings = findings_from_pages([page])
+
+    assert [(f.severity, f.kind) for f in findings] == [("warn", "click-failed")]
+    assert "after clicking 'Switch profile'" in findings[0].message
+
+
 def test_markdown_includes_screenshots_when_present() -> None:
     page = _page(screenshot="/tmp/out/20261221/screens/page-01.png")
     report = ExploreReport(start_url="http://box:8780/", pages=[page], findings=[])
