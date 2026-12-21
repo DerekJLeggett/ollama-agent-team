@@ -14,6 +14,7 @@ from .diagnostics import fetch_ollama_models, missing_models, workspace_git_stat
 from .explore import (
     compare_reports,
     explore_site,
+    parse_viewport,
     recommend_explore,
     report_to_dict,
     report_to_markdown,
@@ -151,6 +152,12 @@ def explore(
         help="Also press tabs, summary/details and aria-expanded controls once each.",
     ),
     clicks_per_page: int = typer.Option(3, "--clicks-per-page", help="Max safe controls to press per page."),
+    viewport: str = typer.Option("1280x720", "--viewport", help="Viewport size as WIDTHxHEIGHT."),
+    content_selector: Optional[str] = typer.Option(
+        None,
+        "--content-selector",
+        help="CSS selector for the main content box; warn if it is missing, too small or off-screen.",
+    ),
     no_model: bool = typer.Option(False, "--no-model", help="Skip model recommendations."),
     config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
 ) -> None:
@@ -160,6 +167,11 @@ def explore(
     out_dir = out / stamp
     shots = out_dir / "screens" if screenshots else None
     try:
+        width, height = parse_viewport(viewport)
+    except ValueError as exc:
+        console.print(Panel(str(exc), title="Explore failed"))
+        raise typer.Exit(code=2)
+    try:
         report = explore_site(
             url,
             max_pages=max_pages,
@@ -168,6 +180,8 @@ def explore(
             screenshot_dir=shots,
             click_controls=click,
             clicks_per_page=clicks_per_page,
+            viewport=(width, height),
+            content_selector=content_selector,
         )
     except RuntimeError as exc:
         console.print(Panel(str(exc), title="Explore failed"))

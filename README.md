@@ -48,6 +48,7 @@ agent-team triage
 agent-team test-agent --report run1.log --report run2.log   # process advice
 agent-team explore --url http://192.168.1.238:8780 --max-pages 12 --screenshots
 agent-team explore --url http://192.168.1.238:8780 --click --clicks-per-page 3
+agent-team explore --url http://192.168.1.238:8780/feeds --content-selector .rss-reader --viewport 1280x720
 agent-team explore-compare --old old/report.json --new new/report.json
 agent-team run --task "Describe the change to make in theDorey"
 agent-team run --task "..." --file frontend/src/app/app.ts
@@ -123,7 +124,12 @@ The loop needs a clean working tree. It refuses to run when there are uncommitte
 
 With `--click`, it also presses up to `--clicks-per-page` visible controls that only change what is shown: `role="tab"`, `<summary>` (details) and `[aria-expanded]`. It skips `aria-haspopup` controls (dialogs and menus) and labels with `logout`, `delete`, `remove`, `reset` or `drop`. It never presses other buttons. For each press it records the label, URL change, text/button change, and any new console errors or failed requests. A press that navigates ends presses on that page. If the browser cannot click a control, that is a `warn` `click-failed` finding, not an app error; page console/page errors after a successful click are `error` `click-error` findings.
 
-For each page it records: status, title, load time, console errors, page errors, failed requests (HTTP 400+ or failed), button count, buttons with no name/`aria-label`/`title`, images without `alt`, sideways overflow at the viewport, and a short text sample.
+For each page it records: status, title, load time, console errors, page errors, failed requests (HTTP 400+ or failed), button count, buttons with no name/`aria-label`/`title` (from `textContent`, so hidden buttons with text count as named), images without `alt`, sideways overflow, page height against the viewport, and a short text sample. `--viewport WIDTHxHEIGHT` sets the browser size (default `1280x720`).
+
+Layout usage findings:
+
+- `layout-scrolls-y` (warn): page height is more than the viewport plus 16 px, so content below the fold needs scrolling.
+- With `--content-selector <css>`, the explorer measures the first element that matches on each page: `content-missing` (warn) if none matches, `content-overflow` (warn) if its box goes past the right or bottom edge of the viewport, and `content-underuse` (warn) if its box covers less than 50% of the viewport area.
 
 Rule findings (`error` / `warn`) are written next to the page table. The `explorer` model (`qwen3.5:4b`) then gives up to 5 recommendations from those facts. Output goes to `explore-out/<UTC stamp>/report.json` and `report.md`; `--screenshots` adds `screens/page-NN.png` and a Screenshots section with relative image links in `report.md`. `--no-model` skips the model call. The command exits 1 when any `error` finding exists, 0 otherwise.
 

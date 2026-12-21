@@ -56,8 +56,27 @@ MEASURE_JS = """
     images: images.length,
     imagesWithoutAlt: noAlt,
     overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
+    scrollHeight: document.documentElement.scrollHeight,
+    viewportWidth: window.innerWidth,
+    viewportHeight: window.innerHeight,
     textSample: text.slice(0, 400),
     title: document.title || '',
+  };
+}
+"""
+
+CONTENT_BOX_JS = """
+(selector) => {
+  const el = document.querySelector(selector);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return {
+    x: Math.round(r.left),
+    y: Math.round(r.top),
+    width: Math.round(r.width),
+    height: Math.round(r.height),
+    right: Math.round(r.right),
+    bottom: Math.round(r.bottom),
   };
 }
 """
@@ -94,6 +113,11 @@ class PageReport:
     text_sample: str
     screenshot: str | None = None
     clicks: list[ClickReport] = field(default_factory=list)
+    scroll_height: int = 0
+    viewport_width: int = 0
+    viewport_height: int = 0
+    content_selector: str | None = None
+    content_box: dict[str, int] | None = None
 
 
 @dataclass(slots=True)
@@ -110,6 +134,16 @@ class ExploreReport:
     pages: list[PageReport]
     findings: list[Finding]
     skipped_links: int = 0
+
+
+def parse_viewport(text: str) -> tuple[int, int]:
+    parts = text.lower().split("x")
+    if len(parts) != 2:
+        raise ValueError(f"Viewport must look like 1280x720 (got '{text}')")
+    width, height = int(parts[0]), int(parts[1])
+    if width < 200 or height < 200:
+        raise ValueError(f"Viewport is too small: {text}")
+    return width, height
 
 
 def normalize_url(url: str) -> str:
@@ -188,6 +222,61 @@ def findings_from_pages(pages: list[PageReport]) -> list[Finding]:
             findings.append(
                 Finding("warn", "thin-content", page.url, "page has almost no visible text")
             )
+        if page.scroll_height and page.viewport_height and page.scroll_height > page.viewport_height + 16:
+            findings.append(
+                Finding(
+                    "warn",
+                    "layout-scrolls-y",
+                    page.url,
+                    f"page is {page.scroll_height} px tall in a {page.viewport_height} px viewport; "
+                    "content below the fold needs scrolling",
+                )
+            )
+        if page.content_selector:
+            box = page.content_box
+            if not box:
+                findings.append(
+                    Finding(
+                        "warn",
+                        "content-missing",
+                        page.url,
+                        f"content selector '{page.content_selector}' matched no element",
+                    )
+                )
+            else:
+                vw = page.viewport_width or 0
+                vh = page.viewport_height or 0
+                width = int(box.get("width", 0))
+                height = int(box.get("height", 0))
+                right = int(box.get("right", box.get("x", 0)))
+                bottom = int(box.get("bottom", box.get("y", 0)))
+                if vw and vh:
+                    edges: list[str] = []
+                    if right > vw + 2:
+                        edges.append(f"{right - vw} px past the right edge")
+                    if bottom > vh + 2:
+                        edges.append(f"{bottom - vh} px below the bottom edge")
+                    if edges:
+                        findings.append(
+                            Finding(
+                                "warn",
+                                "content-overflow",
+                                page.url,
+                                f"content '{page.content_selector}' is {width}x{height} at "
+                                f"({box.get('x', 0)},{box.get('y', 0)}) in a {vw}x{vh} viewport; "
+                                f"it extends {' and '.join(edges)}",
+                            )
+                        )
+                    coverage = (width * height) / (vw * vh)
+                    if coverage < 0.5:
+                        findings.append(
+                            Finding(
+                                "warn",
+                                "content-underuse",
+                                page.url,
+                                f"content '{page.content_selector}' covers {coverage:.0%} of the viewport",
+                            )
+                        )
         for click in page.clicks:
             if click.failure:
                 findings.append(
@@ -323,6 +412,7 @@ def explore_site(
     screenshot_dir: Path | str | None = None,
     click_controls: bool = False,
     clicks_per_page: int = 3,
+    content_selector: str | None = None,
 ) -> ExploreReport:
     """Open the start URL and follow same-origin links. Never clicks buttons."""
     try:
@@ -404,6 +494,14 @@ def explore_site(
 
                 links = metrics.get("links") if isinstance(metrics.get("links"), list) else []
                 page_links = [str(link) for link in links if isinstance(link, str)]
+                content_box: dict[str, int] | None = None
+                if content_selector and not error_text:
+                    try:
+                        box = page.evaluate(CONTENT_BOX_JS, content_selector)
+                        if isinstance(box, dict):
+                            content_box = {str(k): int(v) for k, v in box.items()}
+                    except Exception:  # noqa: BLE001
+                        content_box = None
                 clicks: list[ClickReport] = []
                 if click_controls and not error_text:
                     clicks = _click_safe_controls(
@@ -432,6 +530,11 @@ def explore_site(
                     text_sample=_clip(str(metrics.get("textSample", "") or ""), MAX_TEXT_SAMPLE),
                     screenshot=shot_path,
                     clicks=clicks,
+                    scroll_height=int(metrics.get("scrollHeight", 0) or 0),
+                    viewport_width=int(metrics.get("viewportWidth", 0) or 0),
+                    viewport_height=int(metrics.get("viewportHeight", 0) or 0),
+                    content_selector=content_selector,
+                    content_box=content_box,
                 )
                 pages.append(report)
                 page.close()
@@ -487,6 +590,10 @@ def _facts_text(report: ExploreReport, max_chars: int = 8000) -> str:
                     "unnamed_buttons": page.unnamed_buttons,
                     "images_without_alt": page.images_without_alt,
                     "overflow_x": page.overflow_x,
+                    "scroll_height": page.scroll_height,
+                    "viewport_height": page.viewport_height,
+                    "content_selector": page.content_selector,
+                    "content_box": page.content_box,
                     "text": page.text_sample[:160],
                     "clicks": [
                         {
@@ -553,15 +660,16 @@ def report_to_markdown(report: ExploreReport, recommendations: str) -> str:
         "",
         "## Pages",
         "",
-        "| URL | Status | Title | Load ms | Buttons | Unnamed buttons | Images no alt | Overflow X | Clicks |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| URL | Status | Title | Load ms | Buttons | Unnamed buttons | Images no alt | Overflow X | Clicks | Page height |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for page in report.pages:
         title = page.title.replace("|", "/")[:60]
         lines.append(
             f"| {page.url} | {page.status if page.status is not None else 'failed'} | {title} | "
             f"{page.load_ms} | {page.buttons} | {page.unnamed_buttons} | "
-            f"{page.images_without_alt} | {page.overflow_x} | {len(page.clicks)} |"
+            f"{page.images_without_alt} | {page.overflow_x} | {len(page.clicks)} | "
+            f"{page.scroll_height} |"
         )
     lines.extend(["", "## Findings", ""])
     if report.findings:

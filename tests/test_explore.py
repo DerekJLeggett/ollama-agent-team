@@ -7,6 +7,7 @@ from agentic_dev_team.explore import (
     compare_reports,
     findings_from_pages,
     normalize_url,
+    parse_viewport,
     recommend_explore,
     report_to_dict,
     report_to_markdown,
@@ -171,6 +172,64 @@ def test_findings_from_clicks_report_errors() -> None:
     assert ("error", "click-error") in kinds
     assert ("warn", "click-failed-request") in kinds
     assert any("after clicking 'Schedule'" in f.message for f in findings)
+
+
+def test_parse_viewport_reads_and_rejects_sizes() -> None:
+    assert parse_viewport("1280x720") == (1280, 720)
+    assert parse_viewport("1920X1080") == (1920, 1080)
+    for bad in ("1280", "1280*720", "100x100", "axb"):
+        try:
+            parse_viewport(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"Expected ValueError for {bad}")
+
+
+def test_findings_report_scrolling_and_content_box_problems() -> None:
+    scrolling = _page(
+        url="http://box:8780/long",
+        scroll_height=1200,
+        viewport_width=1280,
+        viewport_height=720,
+    )
+    fits = _page(scroll_height=720, viewport_width=1280, viewport_height=720)
+    overflowing = _page(
+        url="http://box:8780/feeds",
+        scroll_height=948,
+        viewport_width=1280,
+        viewport_height=720,
+        content_selector=".rss-reader",
+        content_box={"x": 47, "y": 215, "width": 1186, "height": 630, "right": 1233, "bottom": 845},
+    )
+    tiny = _page(
+        url="http://box:8780/small",
+        content_selector=".panel",
+        scroll_height=720,
+        viewport_width=1280,
+        viewport_height=720,
+        content_box={"x": 10, "y": 80, "width": 400, "height": 300, "right": 410, "bottom": 380},
+    )
+    missing = _page(
+        url="http://box:8780/none",
+        content_selector=".gone",
+        scroll_height=720,
+        viewport_width=1280,
+        viewport_height=720,
+        content_box=None,
+    )
+
+    findings = findings_from_pages([scrolling, fits, overflowing, tiny, missing])
+    kinds = {(f.kind, f.url) for f in findings}
+
+    assert ("layout-scrolls-y", "http://box:8780/long") in kinds
+    assert ("content-overflow", "http://box:8780/feeds") in kinds
+    assert ("content-underuse", "http://box:8780/small") in kinds
+    assert ("content-missing", "http://box:8780/none") in kinds
+    assert not any(f.kind == "layout-scrolls-y" and f.url == "http://box:8780/small" for f in findings)
+    overflow_message = next(f.message for f in findings if f.kind == "content-overflow")
+    assert "1186x630" in overflow_message
+    assert "125 px below the bottom edge" in overflow_message
+    assert "right edge" not in overflow_message
 
 
 def test_measure_js_names_hidden_controls_by_text_content() -> None:
