@@ -10,6 +10,21 @@ class PatchError(Exception):
     """The model's edits are malformed or unsafe to apply."""
 
 
+TEST_DIR_NAMES = {"tests", "test", "__tests__", "e2e", "spec", "specs"}
+
+
+def is_test_path(rel_path: str) -> bool:
+    parts = Path(rel_path.replace("\\", "/")).parts
+    if not parts:
+        return False
+    name = parts[-1].lower()
+    if any(part.lower() in TEST_DIR_NAMES for part in parts[:-1]):
+        return True
+    if name.startswith("test_") or name.endswith("_test.py"):
+        return True
+    return ".spec." in name or ".test." in name
+
+
 @dataclass(slots=True)
 class PatchEdit:
     path: str
@@ -100,6 +115,7 @@ def apply_edits(
     workspace: Path | str,
     edits: Sequence[PatchEdit],
     target_paths: Sequence[str] = (),
+    allow_test_edits: bool = False,
 ) -> list[Path]:
     """Validate every edit, then write the changed files. Keep line endings."""
     root = Path(workspace).resolve()
@@ -112,6 +128,11 @@ def apply_edits(
     buffers: dict[Path, str] = {}
     originals: dict[Path, str] = {}
     for index, edit in enumerate(edits):
+        if not allow_test_edits and is_test_path(edit.path):
+            raise PatchError(
+                f"Edit {index} touches a test file ({edit.path}); "
+                "test edits are off (set allow_test_edits: true to allow them)"
+            )
         resolved = _resolve_target(root, edit.path, allowed)
         if resolved not in buffers:
             raw = resolved.read_bytes().decode("utf-8")

@@ -26,12 +26,21 @@ class WorkflowSettings:
     target_paths: list[str] = field(default_factory=list)
     workspace_path: str = "../dorey-htpc"
     patch_retries: int = 1
+    allow_test_edits: bool = False
 
 
 @dataclass(slots=True)
 class AppConfig:
     ollama: OllamaSettings
     workflow: WorkflowSettings
+
+
+def _as_bool(value: Any, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:
@@ -73,6 +82,9 @@ def load_config(path: Path | str = Path("config/defaults.yaml")) -> AppConfig:
         ),
         deploy_commands=list(workflow_data.get("deploy_commands", [])),
         patch_retries=int(os.getenv("PATCH_RETRIES", workflow_data.get("patch_retries", 1))),
+        allow_test_edits=_as_bool(
+            os.getenv("ALLOW_TEST_EDITS", workflow_data.get("allow_test_edits", False))
+        ),
     )
 
     return AppConfig(

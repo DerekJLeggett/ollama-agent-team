@@ -47,6 +47,12 @@ def run(
         "--test-output",
         help="File with failing test output to show the roles in iteration 1.",
     ),
+    push: bool = typer.Option(
+        False, "--push", help="Push the branch to origin after all checks pass."
+    ),
+    pr: bool = typer.Option(
+        False, "--pr", help="Push the branch and open a pull request with gh after all checks pass."
+    ),
     config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
 ) -> None:
     settings = load_config(config)
@@ -58,7 +64,14 @@ def run(
             console.print(f"Test output file not found: {test_output}")
             raise typer.Exit(code=2)
         initial_output = test_output.read_text(encoding="utf-8", errors="replace")
-    result = team.run(task, branch=branch, extra_files=file, initial_output=initial_output)
+    result = team.run(
+        task,
+        branch=branch,
+        extra_files=file,
+        initial_output=initial_output,
+        push=push,
+        open_pr=pr,
+    )
     console.print(Panel.fit(result.report, title=f"Run result: {result.status}"))
     if result.last_test_output:
         console.print(Panel(result.last_test_output, title="Last output", expand=False))

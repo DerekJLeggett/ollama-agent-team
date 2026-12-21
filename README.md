@@ -47,6 +47,8 @@ agent-team triage
 agent-team run --task "Describe the change to make in theDorey"
 agent-team run --task "..." --file frontend/src/app/app.ts
 agent-team run --task "Fix the failing test" --test-output failing.log
+agent-team run --task "..." --push        # push the branch after checks pass
+agent-team run --task "..." --pr          # push and open a PR with gh
 ```
 
 The `run` command exits 0 only when the run status is `passed`.
@@ -91,15 +93,15 @@ For each iteration:
    {"summary": "one sentence", "edits": [{"path": "frontend/src/app/x.ts", "find": "exact text", "replace": "new text"}]}
    ```
 
-4. The loop checks each edit: path inside `target_paths`, file exists, `find` matches exactly once, at most `max_files_per_patch` files. Then it writes the files, keeping their line endings. If the JSON is bad or an edit does not apply, the builder is asked again with the error text (`patch_retries`, default 1 extra try). Nothing is written until every edit passes the checks.
+4. The loop checks each edit: path inside `target_paths`, file exists, `find` matches exactly once, at most `max_files_per_patch` files. It also refuses edits to test files (`test_*`, `*_test.py`, `*.spec.*`, `*.test.*`, or files under `tests/`, `e2e/`, `spec/`, `specs/`) unless `allow_test_edits: true` (`ALLOW_TEST_EDITS=1`). Then it writes the files, keeping their line endings. If the JSON is bad or an edit does not apply, the builder is asked again with the error text (`patch_retries`, default 1 extra try). Nothing is written until every edit passes the checks.
 5. The loop commits the changed files on the branch. It adds a fallback git identity only when the repo has no `user.email`.
 6. `reviewer` reads the edits, their summary, and the committed diff (first and last 3,000 characters), and reports risks. It does not edit. Long test output is cut to 4,000 characters, keeping both the start and the end so the failure lines stay visible.
 7. The loop runs `test_commands`. On pass it runs `deploy_commands` then `smoke_commands`, and returns `passed`. On fail it saves the output for the next iteration.
 
 The planner and builder prompts tell the model to fix the root cause and not to change test expectations to match wrong output unless the task asks for it.
 
-The loop does not push and does not open a PR. The default models use `qwen3.5:4b` for all roles except `triage` (`llama3.2:3b`). It stops with these statuses on failure:
-`not_a_git_repo`, `dirty_workspace`, `branch_failed`, `git_failed`, `llm_failed`, `patch_failed`, `no_patch`, `deploy_failed`, `smoke_failed`, `failed`.
+The loop does not push or open a PR unless you pass `--push` or `--pr`. `--pr` needs the `gh` command and an authenticated GitHub login; it opens the PR against the repo's default branch. The default models use `llama3.1:8b` for `implementer` and `fixer`, `qwen3.5:4b` for `planner` and `reviewer`, and `llama3.2:3b` for `triage`. It stops with these statuses on failure:
+`not_a_git_repo`, `dirty_workspace`, `branch_failed`, `git_failed`, `llm_failed`, `patch_failed`, `no_patch`, `deploy_failed`, `smoke_failed`, `push_failed`, `pr_failed`, `failed`.
 
 The loop needs a clean working tree. It refuses to run when there are uncommitted changes, so its patch never mixes with your own work.
 
@@ -120,6 +122,7 @@ reads and suggests; it does not edit files or deploy.
 - The roles only see the gathered files (budget 12,000 characters). They do not read the whole repo or run commands.
 - Small models give generic advice. Check every patch before you use it.
 - The loop retries a bad patch `patch_retries` times, then stops with `patch_failed`.
+- `--push` and `--pr` publish to `origin`; check the branch before you use them.
 - The loop commits on a local branch and does not push or open a PR.
 
 ## Ollama base URL notes

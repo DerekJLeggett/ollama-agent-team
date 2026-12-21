@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from agentic_dev_team.patches import PatchError, apply_edits, parse_edits
+from agentic_dev_team.patches import PatchError, apply_edits, is_test_path, parse_edits
 
 
 def _payload(edits: list[dict[str, str]], summary: str = "change") -> str:
@@ -77,6 +77,30 @@ def test_apply_edits_rejects_ambiguous_or_missing_find(tmp_path: Path) -> None:
     with pytest.raises(PatchError, match="matched 0 time"):
         apply_edits(tmp_path, missing, ["app"])
     assert target.read_text(encoding="utf-8") == "dup dup\n"
+
+
+def test_is_test_path_matches_common_test_layouts() -> None:
+    assert is_test_path("frontend/src/app/x.spec.ts")
+    assert is_test_path("frontend/src/app/x.test.ts")
+    assert is_test_path("scripts/test_explore_history.py")
+    assert is_test_path("e2e/app/home.spec.ts")
+    assert is_test_path("tests/helpers.py")
+    assert not is_test_path("scripts/sync-app-version.sh")
+    assert not is_test_path("frontend/src/app/app.ts")
+
+
+def test_apply_edits_blocks_test_files_unless_allowed(tmp_path: Path) -> None:
+    target = tmp_path / "app" / "test_a.py"
+    target.parent.mkdir()
+    target.write_text("old\n", encoding="utf-8")
+    _, edits = parse_edits(_payload([{"path": "app/test_a.py", "find": "old", "replace": "new"}]), 2)
+
+    with pytest.raises(PatchError, match="touches a test file"):
+        apply_edits(tmp_path, edits, ["app"])
+    assert target.read_text(encoding="utf-8") == "old\n"
+
+    apply_edits(tmp_path, edits, ["app"], allow_test_edits=True)
+    assert target.read_text(encoding="utf-8") == "new\n"
 
 
 def test_apply_edits_rejects_paths_outside_targets(tmp_path: Path) -> None:

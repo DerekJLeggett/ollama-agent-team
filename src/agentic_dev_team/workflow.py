@@ -170,6 +170,8 @@ class AgentTeam:
         branch: str | None = None,
         extra_files: Sequence[Path | str] = (),
         initial_output: str = "",
+        push: bool = False,
+        open_pr: bool = False,
     ) -> LoopResult:
         report_lines: list[str] = [f"Task: {task}"]
 
@@ -239,7 +241,12 @@ class AgentTeam:
 
                 try:
                     summary, edits = parse_edits(raw_edits, self.config.workflow.max_files_per_patch)
-                    touched = apply_edits(self.workspace_path, edits, self.config.workflow.target_paths)
+                    touched = apply_edits(
+                        self.workspace_path,
+                        edits,
+                        self.config.workflow.target_paths,
+                        allow_test_edits=self.config.workflow.allow_test_edits,
+                    )
                     patch_error = ""
                     break
                 except PatchError as exc:
@@ -310,6 +317,12 @@ class AgentTeam:
                     return LoopResult(task, iteration, "smoke_failed", "\n".join(report_lines), smoke_output)
 
                 report_lines.append("All checks passed.")
+                if push or open_pr:
+                    failure_status = self._publish(branch_name, task, report_lines, open_pr)
+                    if failure_status:
+                        return LoopResult(
+                            task, iteration, failure_status, "\n".join(report_lines), smoke_output
+                        )
                 return LoopResult(task, iteration, "passed", "\n".join(report_lines), smoke_output)
 
             report_lines.append("Test failure:")
@@ -323,6 +336,48 @@ class AgentTeam:
             "\n".join(report_lines),
             last_test_output,
         )
+
+    def _publish(self, branch_name: str, task: str, report_lines: list[str], open_pr: bool) -> str | None:
+        """Push the branch and optionally open a PR. Return a failure status, or None."""
+        pushed = self._git("push", "-u", "origin", branch_name)
+        if pushed.returncode != 0:
+            report_lines.append(f"git push failed: {pushed.stderr.strip()}")
+            return "push_failed"
+        report_lines.append(f"Pushed {branch_name} to origin")
+        if not open_pr:
+            return None
+
+        base = "main"
+        remote_head = self._git("symbolic-ref", "refs/remotes/origin/HEAD")
+        if remote_head.returncode == 0 and remote_head.stdout.strip():
+            base = remote_head.stdout.strip().rsplit("/", 1)[-1]
+        body = self._truncate("\n".join(report_lines), REPORT_TEST_CHARS)
+        gh = subprocess.run(
+            [
+                "gh",
+                "pr",
+                "create",
+                "--base",
+                base,
+                "--head",
+                branch_name,
+                "--title",
+                f"agent: {task[:72]}",
+                "--body",
+                body,
+            ],
+            cwd=self.workspace_path,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if gh.returncode != 0:
+            detail = gh.stderr.strip() or gh.stdout.strip()
+            report_lines.append(f"gh pr create failed: {detail}")
+            return "pr_failed"
+        url = gh.stdout.strip().splitlines()[-1] if gh.stdout.strip() else ""
+        report_lines.append(f"Pull request: {url}")
+        return None
 
     @staticmethod
     def _llm_failed(
