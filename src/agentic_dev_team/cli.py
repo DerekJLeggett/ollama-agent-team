@@ -18,6 +18,13 @@ from .drive_agent import (
     report_to_dict as drive_report_to_dict,
     report_to_markdown as drive_report_to_markdown,
 )
+from .drive_model_player import (
+    DEFAULT_ROOM_URL,
+    model_report_to_dict,
+    model_report_to_markdown,
+    play_from_config as play_model_from_config,
+    specs_from_options,
+)
 from .drive_multiplayer import (
     multiplayer_report_to_dict,
     multiplayer_report_to_markdown,
@@ -343,6 +350,11 @@ def play_drive_multi_cmd(
     ),
     city: str = typer.Option("Phoenix", "--city", help="Landing city chip to press."),
     players: int = typer.Option(2, "--players", help="Number of browser players to join the room."),
+    modes: str = typer.Option(
+        "",
+        "--modes",
+        help="Comma list of rides per player (drive,fly). Default alternates drive and fly.",
+    ),
     seconds: float = typer.Option(45.0, "--seconds", help="Seconds of scripted play."),
     start_timeout: int = typer.Option(
         60, "--start-timeout", help="Seconds to wait for the landing, the HUD and the room."
@@ -359,10 +371,12 @@ def play_drive_multi_cmd(
     out_dir = out / stamp
     shots = out_dir / "screens" if screenshots else None
     try:
+        chosen_modes = [part.strip() for part in modes.split(",") if part.strip()] or None
         report = play_drive_multiplayer(
             url,
             city=city,
             player_count=players,
+            modes=chosen_modes,
             seconds=seconds,
             start_timeout_ms=start_timeout * 1000,
             screenshot_dir=shots,
@@ -393,6 +407,7 @@ def play_drive_multi_cmd(
     warns = sum(1 for finding in report.findings if finding.severity == "warn")
     console.print(Panel.fit(
         f"Game: {report.start_url} ({report.city}, multiplayer room, {report.player_count} players)\n"
+        f"Rides: {', '.join(f'{p.index + 1}={p.mode}' for p in report.players)}\n"
         f"Started: {report.started} ({report.start_ms} ms)\n"
         f"Played: {report.played_seconds:.1f} s\n"
         f"Joined: {report.metrics.get('players_joined', 0)}/{report.player_count}\n"
@@ -411,6 +426,98 @@ def play_drive_multi_cmd(
             )
         )
     console.print(Panel(recommendations, title="Recommendations"))
+    if errors:
+        raise typer.Exit(code=1)
+
+
+@app.command("play-drive-model")
+def play_drive_model_cmd(
+    room: str = typer.Option(DEFAULT_ROOM_URL, "--room", help="Room websocket URL."),
+    players: int = typer.Option(2, "--players", help="Number of players to join the room."),
+    modes: str = typer.Option(
+        "",
+        "--modes",
+        help="Comma list of rides per player (drive,fly). Default alternates drive and fly.",
+    ),
+    controllers: str = typer.Option(
+        "",
+        "--controllers",
+        help="Comma list per player: model or script. Default all model.",
+    ),
+    names: str = typer.Option("", "--names", help="Comma list of player names."),
+    seconds: float = typer.Option(30.0, "--seconds", help="Seconds of live play."),
+    model: str = typer.Option(
+        "", "--model", help="Ollama model for model players. Default explorer role model."
+    ),
+    ollama_url: str = typer.Option(
+        "", "--ollama-url", help="Ollama base URL. Default from config."
+    ),
+    max_hold_ms: int = typer.Option(
+        3000, "--max-hold-ms", help="Longest key hold the model may ask for."
+    ),
+    out: Path = typer.Option(Path("explore-out"), "--out", help="Folder for reports."),
+    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+) -> None:
+    """Play the Street drive room with model players over the websocket, no browser."""
+    settings = load_config(config)
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    out_dir = out / stamp
+    try:
+        specs = specs_from_options(
+            players,
+            modes=[part.strip() for part in modes.split(",") if part.strip()] or None,
+            controllers=[part.strip() for part in controllers.split(",") if part.strip()] or None,
+            names=[part.strip() for part in names.split(",")] if names else None,
+        )
+        report = play_model_from_config(
+            settings,
+            room,
+            specs,
+            seconds=seconds,
+            model=model or None,
+            ollama_url=ollama_url or None,
+            max_hold_ms=max_hold_ms,
+        )
+    except RuntimeError as exc:
+        console.print(Panel(str(exc), title="Model play failed"))
+        raise typer.Exit(code=2)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = out_dir / "drive-model-report.json"
+    md_path = out_dir / "drive-model-report.md"
+    json_path.write_text(
+        json.dumps(model_report_to_dict(report), indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    md_path.write_text(model_report_to_markdown(report), encoding="utf-8")
+
+    errors = sum(1 for finding in report.findings if finding.severity == "error")
+    warns = sum(1 for finding in report.findings if finding.severity == "warn")
+    scores_text = (
+        ", ".join(f"{name} {score}" for name, score in report.scores.items()) or "none"
+    )
+    console.print(Panel.fit(
+        f"Room: {report.room_url}\n"
+        f"Model: {report.model}\n"
+        f"Players: {report.metrics.get('players_joined', 0)}/{report.metrics.get('players', 0)} joined\n"
+        f"Played: {report.played_seconds:.1f} s\n"
+        f"Scores: {scores_text}\n"
+        f"Hits: {len(report.hits)} ({len(report.cross_mode_hits)} cross-ride)\n"
+        f"Findings: {len(report.findings)} ({errors} error, {warns} warn)\n"
+        f"Files: {json_path} , {md_path}",
+        title="Drive model play result",
+    ))
+    if report.hits:
+        console.print(Panel("\n".join(report.hits[:30]), title="Hits"))
+    if report.findings:
+        console.print(
+            Panel(
+                "\n".join(
+                    f"[{f.severity}] {f.kind}: {f.message}" for f in report.findings[:25]
+                ),
+                title="Findings",
+            )
+        )
     if errors:
         raise typer.Exit(code=1)
 

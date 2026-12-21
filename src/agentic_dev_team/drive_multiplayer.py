@@ -23,6 +23,8 @@ from .drive_agent import (
     FRAMES_READ_JS,
     FRAMES_START_JS,
     MAX_CONTROLS_TEXT,
+    MULTIPLAYER_FEED_RECORDER_JS,
+    MULTIPLAYER_FLY_SCRIPT,
     MULTIPLAYER_PLAY_SCRIPT,
     MULTIPLAYER_SAMPLE_JS,
     SAMPLE_STEP_MS,
@@ -44,6 +46,7 @@ from .llm import ModelRouter
 class MultiplayerPlayerReport:
     index: int
     name: str = ""
+    mode: str = "drive"
     joined: bool = False
     join_ms: int = 0
     error: str | None = None
@@ -62,6 +65,7 @@ class MultiplayerReport:
     city: str
     player_count: int
     requested_seconds: float
+    modes: list[str] = field(default_factory=list)
     played_seconds: float = 0.0
     started: bool = False
     start_ms: int = 0
@@ -97,6 +101,60 @@ def _scoreboard_people(sample: DriveSample) -> list[str]:
             if name
         }
     )
+
+
+def _name_mode(name: str) -> str:
+    """Read the ride from an anonymous callsign: Pilot flies, Driver drives."""
+    clean = player_name_from_row(name)
+    if clean.lower().startswith("pilot"):
+        return "fly"
+    if clean.lower().startswith("driver"):
+        return "drive"
+    return ""
+
+
+def _cross_mode_hits(player: MultiplayerPlayerReport) -> list[str]:
+    """Hit feed rows where a Pilot and a Driver painted each other."""
+    rows: list[str] = []
+    for sample in player.samples:
+        self_name = player_name_from_row(sample.self_name or player.name)
+        for row in sample.paint_feed:
+            if "\u2192" not in row:
+                continue
+            shooter, victim = (part.strip() for part in row.split("\u2192", 1))
+            shooter = self_name if shooter.lower() == "you" else player_name_from_row(shooter)
+            victim = self_name if victim.lower() == "you" else player_name_from_row(victim)
+            shooter_mode = _name_mode(shooter)
+            victim_mode = _name_mode(victim)
+            if shooter_mode and victim_mode and shooter_mode != victim_mode:
+                rows.append(f"{shooter} \u2192 {victim}")
+    return rows
+
+
+def _scores_from_samples(
+    players: list[MultiplayerPlayerReport],
+) -> tuple[dict[str, int], dict[str, str]]:
+    """Highest score and ride each scoreboard row showed during the session."""
+    scores: dict[str, int] = {}
+    modes: dict[str, str] = {}
+    for player in players:
+        for sample in player.samples:
+            for row in sample.scoreboard_rows:
+                name = player_name_from_row(str(row.get("player") or row.get("name") or ""))
+                if not name:
+                    continue
+                mode = str(row.get("mode") or "")
+                if mode:
+                    modes.setdefault(name, mode)
+                score = row.get("score")
+                if score is not None:
+                    try:
+                        value = int(score)
+                    except (TypeError, ValueError):
+                        continue
+                    if value > scores.get(name, 0):
+                        scores[name] = value
+    return scores, modes
 
 
 def summarize_multiplayer(
@@ -144,9 +202,37 @@ def summarize_multiplayer(
                     )
                 )
     speeds = [abs(s.speed_mph) for s in all_samples] or [0.0]
+    mode_counts = {"drive": 0, "fly": 0}
+    for player in joined or players:
+        mode = player.mode if player.mode in mode_counts else "drive"
+        mode_counts[mode] += 1
+    cross_rows = 0
+    cross_feed: set[str] = set()
+    for player in players:
+        hits = _cross_mode_hits(player)
+        cross_rows += len(hits)
+        cross_feed.update(hits)
+    drive_to_fly: set[str] = set()
+    fly_to_drive: set[str] = set()
+    for hit in cross_feed:
+        shooter, victim = (part.strip() for part in hit.split("\u2192", 1))
+        if _name_mode(shooter) == "drive" and _name_mode(victim) == "fly":
+            drive_to_fly.add(hit)
+        elif _name_mode(shooter) == "fly" and _name_mode(victim) == "drive":
+            fly_to_drive.add(hit)
+    scores, row_modes = _scores_from_samples(players)
+    joined_names = [player_name_from_row(p.name) for p in joined if p.name]
+    joined_scores = {name: scores.get(name, 0) for name in joined_names if name}
+    scoreboard_modes = {"drive": 0, "fly": 0}
+    for name in joined_names:
+        mode = row_modes.get(name, "")
+        if mode in scoreboard_modes:
+            scoreboard_modes[mode] += 1
     return {
         "players": len(players),
         "players_joined": len(joined),
+        "modes": mode_counts,
+        "scoreboard_modes": scoreboard_modes,
         "scoreboard_max_players": max(scoreboard_counts) if scoreboard_counts else 0,
         "others_seen_min": min(others_seen) if others_seen else 0,
         "others_seen_max": max(others_seen) if others_seen else 0,
@@ -154,6 +240,13 @@ def summarize_multiplayer(
         "paint_feed_samples": len(feed_rows),
         "paint_feed_rows_max": max(feed_rows) if feed_rows else 0,
         "paint_feed_unique": sorted(feed_unique)[:10],
+        "cross_mode_hit_samples": cross_rows,
+        "cross_mode_hits_unique": len(cross_feed),
+        "cross_mode_hits": sorted(cross_feed)[:10],
+        "cross_mode_drive_to_fly": len(drive_to_fly),
+        "cross_mode_fly_to_drive": len(fly_to_drive),
+        "joined_scores": joined_scores,
+        "max_points": max(scores.values()) if scores else 0,
         "min_separation_m": round(min(separations), 1) if separations else None,
         "avg_separation_m": round(sum(separations) / len(separations), 1) if separations else None,
         "max_speed_mph": round(
@@ -231,8 +324,73 @@ def findings_from_multiplayer_report(report: MultiplayerReport) -> list[Finding]
                 "at least one player never saw another player in the scoreboard",
             )
         )
+    modes = metrics.get("modes") or {}
+    if modes.get("drive", 0) and modes.get("fly", 0):
+        if metrics.get("cross_mode_hits_unique", 0) == 0:
+            findings.append(
+                Finding(
+                    "warn",
+                    "drive-mp-no-cross-mode-hits",
+                    url,
+                    "flying and driving players did not paint each other in this session",
+                )
+            )
+        elif (
+            metrics.get("cross_mode_drive_to_fly", 0) == 0
+            or metrics.get("cross_mode_fly_to_drive", 0) == 0
+        ):
+            missing = (
+                "cars never painted the plane"
+                if metrics.get("cross_mode_drive_to_fly", 0) == 0
+                else "the plane never painted a car"
+            )
+            findings.append(
+                Finding(
+                    "warn",
+                    "drive-mp-one-way-paint",
+                    url,
+                    f"only one direction scored: {missing}",
+                )
+            )
+        joined_scores = metrics.get("joined_scores") or {}
+        if joined_scores and not any(value > 0 for value in joined_scores.values()):
+            findings.append(
+                Finding(
+                    "warn",
+                    "drive-mp-no-points",
+                    url,
+                    "no player scored a point in the mixed room",
+                )
+            )
     for player in joined:
-        if player.metrics.get("max_speed_mph", 0.0) < 5.0:
+        name = player_name_from_row(player.name)
+        row_mode = ""
+        for sample in player.samples:
+            for row in sample.scoreboard_rows:
+                row_name = player_name_from_row(
+                    str(row.get("player") or row.get("name") or "")
+                )
+                if row_name == name and row.get("mode"):
+                    row_mode = str(row.get("mode"))
+        if row_mode and row_mode != player.mode:
+            findings.append(
+                Finding(
+                    "warn",
+                    "drive-mp-mode-mismatch",
+                    url,
+                    f"player {player.index + 1} joined as {player.mode} "
+                    f"but the scoreboard shows {row_mode}",
+                )
+            )
+    for player in joined:
+        if (
+            player.metrics.get("max_speed_mph", 0.0) < 5.0
+            and player.metrics.get("distance_m", 0.0) < 5.0
+        ):
+            if player.mode == "fly" and any("Space" in seg.keys for seg in player.segments):
+                # A hovering plane that fires is not stuck: it is flying low on
+                # purpose to paint a car inside the ball's reach.
+                continue
             findings.append(
                 Finding(
                     "warn",
@@ -260,6 +418,7 @@ def _multiplayer_facts_text(report: MultiplayerReport, max_chars: int = 10000) -
     lines: list[str] = [
         f"Game: TheDorey Street drive, URL {report.start_url}",
         f"Run: city {report.city}, mode multiplayer free-for-all room, players {report.player_count}, "
+        f"rides {json.dumps(report.metrics.get('modes', {}))}, "
         f"planned {report.requested_seconds:.0f} s, played {report.played_seconds:.1f} s",
         f"Started: {report.started}"
         + (f" in {report.start_ms} ms" if report.started else f" ({report.error})"),
@@ -274,12 +433,17 @@ def _multiplayer_facts_text(report: MultiplayerReport, max_chars: int = 10000) -
     ]
     for player in report.players:
         state = "joined" if player.joined else f"not joined ({player.error or player.status_text})"
+        score = (report.metrics.get("joined_scores") or {}).get(
+            player_name_from_row(player.name), 0
+        )
         lines.append(
-            f"- Player {player.index + 1} ({player.name or 'unknown'}): {state} in "
+            f"- Player {player.index + 1} ({player.name or 'unknown'}, "
+            f"{'flying' if player.mode == 'fly' else 'driving'}): {state} in "
             f"{player.join_ms} ms, max {player.metrics.get('max_speed_mph', 0)} mph, avg "
             f"{player.metrics.get('avg_speed_mph', 0)} mph, {player.metrics.get('distance_m', 0)} m, "
             f"collisions {player.metrics.get('collision_samples', 0)}, "
             f"max impact {player.metrics.get('max_impact_mph', 0)} mph, "
+            f"score {score} pts, "
             f"action notes {player.metrics.get('action_notes', [])}"
         )
         if player.scoreboard_text:
@@ -316,8 +480,12 @@ def _multiplayer_facts_text(report: MultiplayerReport, max_chars: int = 10000) -
             "- Each player is its own headless browser context on one LAN room, driven by the "
             "same scripted keyboard controls. Nobody played by hand, with a gamepad, touch, voice "
             "or a headset, and bots/police were not tested beyond what the room spawned.",
-            "- Paintball hits appear in the scoreboard hit feed; scores and health bars are in "
-            "the scoreboard text captured above.",
+            "- Some players drove cars and some flew planes in the same room. Paint crosses "
+            "modes when the ball's arc can reach the target's height: a plane must come down "
+            "low to paint a car, and a driver can paint a plane that low. A plane at cruising "
+            "height cannot be painted from the road.",
+            "- Paintball hits appear in the scoreboard hit feed; each hit pays 1 point for any "
+            "ride, and scores and health bars are in the scoreboard text captured above.",
         ]
     )
     text = "\n".join(lines)
@@ -338,12 +506,13 @@ def recommend_drive_multiplayer(
         "Role: explorer\n"
         "You are a game-playing tester and a player of a 3D city driving game called\n"
         "'Street drive' (TheDorey.com). Two or more headless Chromium pages joined the\n"
-        "same free-for-all multiplayer room, drove and fired paintballs at the same\n"
-        "time, and sampled the HUD, scoreboard, hit feed and frame rate. Read the play\n"
-        "facts and recommend how to make the MULTIPLAYER room better for players.\n\n"
+        "same free-for-all multiplayer room as a mix of cars and planes, fired\n"
+        "paintballs at each other, and sampled the HUD, scoreboard, hit feed and frame\n"
+        "rate. Read the play facts and recommend how to make the MULTIPLAYER room\n"
+        "better for players.\n\n"
         "Rules:\n"
         "- Focus on multiplayer playability, fun, fairness, feedback, room discovery,\n"
-        "  controls, HUD/scoreboard, and network/room experience.\n"
+        "  controls, HUD/scoreboard, mixed car/plane fights, and network/room experience.\n"
         "- Base every point on the facts below. Do not invent errors, numbers, or\n"
         "  features. The facts list the HUD, controls and room state that exist; do not\n"
         "  propose something that already exists as if it were missing, you may suggest\n"
@@ -387,17 +556,21 @@ def multiplayer_report_to_markdown(report: MultiplayerReport, recommendations: s
             "",
             "## Players",
             "",
-            "| Player | Name | Joined | Join ms | Max mph | Avg mph | Distance m | Collisions | Max impact mph |",
-            "|---|---|---|---|---|---|---|---|---|",
+            "| Player | Name | Ride | Joined | Join ms | Max mph | Avg mph | Distance m | Collisions | Max impact mph | Score pts |",
+            "|---|---|---|---|---|---|---|---|---|---|---|",
         ]
     )
+    joined_scores = report.metrics.get("joined_scores") or {}
     for player in report.players:
+        score = joined_scores.get(player_name_from_row(player.name), 0)
         lines.append(
-            f"| {player.index + 1} | {player.name or '?'} | {player.joined} | {player.join_ms} | "
+            f"| {player.index + 1} | {player.name or '?'} | "
+            f"{'fly' if player.mode == 'fly' else 'drive'} | {player.joined} | "
+            f"{player.join_ms} | "
             f"{player.metrics.get('max_speed_mph', 0)} | {player.metrics.get('avg_speed_mph', 0)} | "
             f"{player.metrics.get('distance_m', 0)} | "
             f"{player.metrics.get('collision_samples', 0)} | "
-            f"{player.metrics.get('max_impact_mph', 0)} |"
+            f"{player.metrics.get('max_impact_mph', 0)} | {score} |"
         )
     lines.extend(["", "## Input segments", ""])
     any_segments = False
@@ -500,9 +673,15 @@ def play_drive_multiplayer(
     settle_ms: int = 1000,
     screenshot_dir: Path | str | None = None,
     script: tuple[PlaySegment, ...] = MULTIPLAYER_PLAY_SCRIPT,
+    fly_script: tuple[PlaySegment, ...] = MULTIPLAYER_FLY_SCRIPT,
+    modes: list[str] | None = None,
     leave_check: bool = True,
 ) -> MultiplayerReport:
-    """Join a room with several browser contexts, play together, and measure it."""
+    """Join a room with several browser contexts, play together, and measure it.
+
+    By default the rides alternate: player 1 drives, player 2 flies, player 3
+    drives, and so on. Pass ``modes`` (``drive``/``fly``) to choose them.
+    """
     try:
         from playwright.sync_api import Error as PlaywrightError
         from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -514,10 +693,27 @@ def play_drive_multiplayer(
 
     player_count = max(2, int(player_count))
     url = normalize_url(start_url)
+    chosen: list[str] = []
+    for raw_mode in modes or []:
+        word = str(raw_mode).strip().lower()
+        if word:
+            chosen.append("fly" if word in ("fly", "flying", "plane") else "drive")
+    if not chosen:
+        chosen = ["drive" if index % 2 == 0 else "fly" for index in range(player_count)]
+    while len(chosen) < player_count:
+        chosen.append("drive" if len(chosen) % 2 == 0 else "fly")
+    chosen = chosen[:player_count]
     report = MultiplayerReport(
-        start_url=url, city=city, player_count=player_count, requested_seconds=float(seconds)
+        start_url=url,
+        city=city,
+        player_count=player_count,
+        requested_seconds=float(seconds),
+        modes=chosen,
     )
-    report.players = [MultiplayerPlayerReport(index=index) for index in range(player_count)]
+    report.players = [
+        MultiplayerPlayerReport(index=index, mode=chosen[index])
+        for index in range(player_count)
+    ]
     console_errors: list[str] = []
     page_errors: list[str] = []
     failed_requests: list[str] = []
@@ -596,12 +792,19 @@ def play_drive_multiplayer(
                 except PlaywrightError:
                     return False
 
-            def wait_join_click(page: Any, deadline: float) -> bool:
+            def install_feed(page: Any) -> None:
                 try:
-                    drive_mode = page.locator("#drive-join-drive")
-                    if drive_mode.count() and drive_mode.first.is_visible():
-                        if drive_mode.first.get_attribute("aria-pressed") != "true":
-                            drive_mode.first.dispatch_event("click")
+                    page.evaluate(MULTIPLAYER_FEED_RECORDER_JS)
+                except PlaywrightError:
+                    pass
+
+            def wait_join_click(page: Any, deadline: float, mode: str) -> bool:
+                try:
+                    selector = "#drive-join-fly" if mode == "fly" else "#drive-join-drive"
+                    mode_button = page.locator(selector)
+                    if mode_button.count() and mode_button.first.is_visible():
+                        if mode_button.first.get_attribute("aria-pressed") != "true":
+                            mode_button.first.dispatch_event("click")
                             page.wait_for_timeout(150)
                 except PlaywrightError:
                     pass
@@ -615,6 +818,21 @@ def play_drive_multiplayer(
                         pass
                     page.wait_for_timeout(250)
                 return False
+
+            # Every later page loads while player 1 builds the street: at ~3 fps
+            # on a headless box, loading them one after another after the room
+            # exists pushes a 4-player join past any start timeout.
+            preloaded = [False] * player_count
+            for index in range(1, player_count):
+                page = pages[index]
+                player = report.players[index]
+                try:
+                    page.goto(url, wait_until="domcontentloaded", timeout=30_000)
+                    preloaded[index] = True
+                except PlaywrightTimeoutError:
+                    player.error = "page did not finish loading in 30000 ms"
+                except PlaywrightError as exc:
+                    player.error = _clip(str(exc), 300)
 
             # Player 1 builds the street and then joins the room; the rest join
             # the room that already has a route.
@@ -644,7 +862,12 @@ def play_drive_multiplayer(
                 except PlaywrightError:
                     pass
                 pick_city(first_page)
-                solo_button = first_page.locator("#drive-start-solo-drive")
+                solo_selector = (
+                    "#drive-start-solo-fly"
+                    if first_player.mode == "fly"
+                    else "#drive-start-solo-drive"
+                )
+                solo_button = first_page.locator(solo_selector)
                 clicked_solo = False
                 while time.monotonic() < deadline:
                     try:
@@ -657,7 +880,7 @@ def play_drive_multiplayer(
                         pass
                     first_page.wait_for_timeout(250)
                 if not clicked_solo:
-                    first_player.error = "start button '#drive-start-solo-drive' was not available"
+                    first_player.error = f"start button '{solo_selector}' was not available"
                 else:
                     while time.monotonic() < deadline and not hud_ready(first_page):
                         first_page.wait_for_timeout(250)
@@ -665,13 +888,14 @@ def play_drive_multiplayer(
                         first_player.error = "the solo HUD did not appear before joining the room"
 
             if not first_player.error:
-                if wait_join_click(first_page, deadline):
+                if wait_join_click(first_page, deadline, first_player.mode):
                     join_clicked_at = time.monotonic()
                     while time.monotonic() < deadline and not room_connected(first_page):
                         first_page.wait_for_timeout(250)
                     if room_connected(first_page):
                         first_player.joined = True
                         first_player.join_ms = int((time.monotonic() - join_clicked_at) * 1000)
+                        install_feed(first_page)
                     else:
                         first_player.error = "the room did not reach 'Room connected'"
                 else:
@@ -680,17 +904,25 @@ def play_drive_multiplayer(
             for index in range(1, player_count):
                 page = pages[index]
                 player = report.players[index]
-                try:
-                    page.goto(url, wait_until="domcontentloaded", timeout=30_000)
-                except PlaywrightTimeoutError:
-                    player.error = "page did not finish loading in 30000 ms"
-                except PlaywrightError as exc:
-                    player.error = _clip(str(exc), 300)
-                page.wait_for_timeout(1800)
+                if not preloaded[index]:
+                    player.error = None
+                    try:
+                        page.goto(url, wait_until="domcontentloaded", timeout=30_000)
+                        preloaded[index] = True
+                    except PlaywrightTimeoutError:
+                        player.error = "page did not finish loading in 30000 ms"
+                    except PlaywrightError as exc:
+                        player.error = _clip(str(exc), 300)
+                page.wait_for_timeout(600 if preloaded[index] else 1800)
                 if player.error:
                     continue
                 pick_city(page)
-                melee = page.locator("#drive-start-melee-drive")
+                melee_selector = (
+                    "#drive-start-melee-fly"
+                    if player.mode == "fly"
+                    else "#drive-start-melee-drive"
+                )
+                melee = page.locator(melee_selector)
                 clicked = False
                 while time.monotonic() < deadline:
                     try:
@@ -714,11 +946,12 @@ def play_drive_multiplayer(
                     if room_connected(page) and hud_ready(page):
                         player.joined = True
                         player.join_ms = int((time.monotonic() - join_clicked_at) * 1000)
+                        install_feed(page)
                     else:
                         player.error = "the room did not reach 'Room connected' with the HUD"
                 else:
                     player.error = (
-                        "join button '#drive-start-melee-drive' was not available on the landing page"
+                        f"join button '{melee_selector}' was not available on the landing page"
                     )
 
             joined_players = [p for p in report.players if p.joined]
@@ -824,6 +1057,11 @@ def play_drive_multiplayer(
                         action_note=str(data.get("action_note", "") or ""),
                         self_name=str(data.get("self_name", "") or ""),
                         scoreboard_names=[str(n) for n in (data.get("scoreboard_names") or [])],
+                        scoreboard_rows=[
+                            dict(row)
+                            for row in (data.get("scoreboard_rows") or [])
+                            if isinstance(row, dict)
+                        ],
                         paint_feed=[str(n) for n in (data.get("paint_feed") or [])],
                         status_text=str(data.get("status_text", "") or ""),
                         hud_text=str(data.get("hud_text", "") or ""),
@@ -848,9 +1086,24 @@ def play_drive_multiplayer(
                     player.hud_text = player.samples[0].hud_text or player.hud_text
                 mid_done = False
                 pressed: dict[int, set[str]] = {index: set() for index in range(player_count)}
+                aligned_fly = (
+                    fly_script if fly_script and len(fly_script) == len(script) else script
+                )
                 try:
                     while time.monotonic() - t_start < seconds:
-                        for label, keys, hold_ms in script:
+                        for step_index, (label, keys, hold_ms) in enumerate(script):
+                            step_labels = [
+                                aligned_fly[step_index][0]
+                                if report.players[actor].mode == "fly"
+                                else label
+                                for actor in range(player_count)
+                            ]
+                            step_keys = [
+                                aligned_fly[step_index][1]
+                                if report.players[actor].mode == "fly"
+                                else keys
+                                for actor in range(player_count)
+                            ]
                             remaining_ms = (
                                 seconds * 1000.0 - (time.monotonic() - t_start) * 1000.0
                             )
@@ -866,32 +1119,44 @@ def play_drive_multiplayer(
                             for index in range(player_count):
                                 if not report.players[index].joined:
                                     continue
-                                for key in keys:
+                                for key in step_keys[index]:
                                     try:
                                         pages[index].keyboard.down(key)
                                         pressed[index].add(key)
                                     except PlaywrightError:
                                         pass
+                            idle_step = all(
+                                not step_keys[actor]
+                                for actor in range(player_count)
+                                if report.players[actor].joined
+                            )
                             segment_started = time.monotonic()
                             while True:
                                 elapsed_ms = (time.monotonic() - segment_started) * 1000.0
                                 if elapsed_ms >= hold:
                                     break
                                 wait = min(SAMPLE_STEP_MS, hold - elapsed_ms)
-                                try:
-                                    pages[0].wait_for_timeout(wait)
-                                except PlaywrightError:
+                                # Sleep on this side of the wire: page timers and
+                                # page evaluates block the render loop, and a
+                                # blocked render loop sends key changes late.
+                                time.sleep(wait / 1000.0)
+                                if not idle_step:
+                                    # Do not sample while a key is held: action
+                                    # steps keep their timing, and the idle steps
+                                    # that follow take the samples.
+                                    continue
+                                if (time.monotonic() - segment_started) * 1000.0 >= hold:
                                     break
                                 for index in range(player_count):
                                     if not report.players[index].joined:
                                         continue
                                     segment_samples[index].append(
-                                        take_sample(index, label, t_start)
+                                        take_sample(index, step_labels[index], t_start)
                                     )
                                 played_now = time.monotonic() - t_start
                                 if not mid_done and played_now >= seconds / 2.0:
-                                    for index in range(player_count):
-                                        take_shot(index, "mid")
+                                    for shot_index in range(player_count):
+                                        take_shot(shot_index, "mid")
                                     mid_done = True
                             spent = int((time.monotonic() - segment_started) * 1000.0)
                             for index in range(player_count):
@@ -901,6 +1166,19 @@ def play_drive_multiplayer(
                                         pressed[index].discard(key)
                                     except PlaywrightError:
                                         pass
+                            # One sample right after the keys are released on an
+                            # IDLE step only: a page evaluate blocks the render
+                            # loop, and the room keeps applying the last held
+                            # input until the next frame sends the key-up, so
+                            # sampling an ACTION step would stretch the hold and
+                            # the car would drive past its stop point.
+                            if idle_step:
+                                for index in range(player_count):
+                                    if not report.players[index].joined:
+                                        continue
+                                    segment_samples[index].append(
+                                        take_sample(index, step_labels[index], t_start)
+                                    )
                             for index in range(player_count):
                                 player = report.players[index]
                                 if not player.joined:
@@ -913,8 +1191,12 @@ def play_drive_multiplayer(
                                 first = pre[index]
                                 player.segments.append(
                                     DriveSegment(
-                                        label=label,
-                                        keys="+".join(keys) if keys else "none",
+                                        label=step_labels[index],
+                                        keys=(
+                                            "+".join(step_keys[index])
+                                            if step_keys[index]
+                                            else "none"
+                                        ),
                                         duration_ms=spent,
                                         start_speed_mph=first.speed_mph,
                                         end_speed_mph=last.speed_mph,

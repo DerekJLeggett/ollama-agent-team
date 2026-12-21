@@ -45,20 +45,48 @@ DEFAULT_PLAY_SCRIPT: tuple[PlaySegment, ...] = (
             ("lower-view", ("ArrowDown",), 500),
 )
 
-# Room play starts with a shot and a hop while the grid is close: that is when a
-# paintball can hit another player, and it exercises the room's shot/jump paths.
+# Room play for driving players. The room lets paint cross modes when the arc
+# reaches the target's height, so the car drives ahead, stops, and fires while a
+# low plane moves in and out of its reach.
 MULTIPLAYER_PLAY_SCRIPT: tuple[PlaySegment, ...] = (
-    ("fire", ("Space",), 350),
-    ("jump", ("j",), 300),
-    ("accelerate", ("w",), 3000),
-    ("steer-left", ("w", "a"), 1100),
-    ("steer-right", ("w", "d"), 2200),
-    ("brake", ("s",), 1500),
-    ("coast", (), 500),
-    ("accelerate", ("w",), 2500),
-    ("cruise", ("w",), 2000),
-    ("fire", ("Space",), 300),
-    ("steer-left", ("w", "a"), 1100),
+    ("wait", (), 450),
+    ("wait", (), 2600),
+    # A page frame at ~3 fps adds up to a frame to each hold, so 1.6 s of
+    # throttle and 1.45 s of brake stop the car 13-31 m from the start: inside
+    # the ball's 38 m reach and high enough that the arc to a 12 m plane can
+    # be solved. The turret is armed while the car brakes, so it has swung and
+    # fired within a second of the plane's ball, before the Phoenix can wreck
+    # it.
+    ("accelerate", ("w",), 1600),
+    ("arm-turret", ("s", "t"), 450),
+    ("brake", ("s",), 1000),
+    ("coast", (), 450),
+    ("coast", (), 1600),
+    ("coast", (), 300),
+    ("coast", (), 3500),
+    ("coast", (), 1500),
+)
+
+# Room play for flying players, aligned in time with MULTIPLAYER_PLAY_SCRIPT.
+# ArrowDown descends from 70 m to the 12 m floor and the plane hovers at the
+# start. The car drives 20-35 m ahead and stops. The plane paints the car ahead
+# of it with a short burst, then the car turns its roof turret on the radar and
+# paints the plane behind it. Both rides stay inside the ball's 38 m reach.
+MULTIPLAYER_FLY_SCRIPT: tuple[PlaySegment, ...] = (
+    ("descend", ("ArrowDown",), 450),
+    ("descend", ("ArrowDown",), 2600),
+    ("hover", (), 1600),
+    # A page frame at ~3 fps is ~330 ms, so 450 ms covers at least one frame
+    # and at most two balls: enough to score, short of wrecking the car before
+    # the turret it has just armed takes its turn. Firing as the car brakes
+    # lands the ball before the Phoenix's first pass.
+    ("fire", ("Space",), 450),
+    ("hover", (), 1000),
+    ("hover", (), 450),
+    ("hover", (), 1600),
+    ("hover", (), 300),
+    ("hover", (), 3500),
+    ("hover", (), 1500),
 )
 
 DRIVE_SAMPLE_JS = """
@@ -132,7 +160,16 @@ MULTIPLAYER_SAMPLE_JS = """
     .map((el) => clean(el.textContent))
     .filter(Boolean);
   const selfName = clean(document.querySelector('.drive-scoreboard__self .drive-scoreboard__name')?.textContent || '');
-  const feed = [...document.querySelectorAll('.drive-scoreboard__feed li')].map((el) => clean(el.textContent));
+  const liveFeed = [...document.querySelectorAll('.drive-scoreboard__feed li')].map((el) => clean(el.textContent));
+  const seenFeed = Array.isArray(globalThis.__driveAgentFeed) ? globalThis.__driveAgentFeed : [];
+  const feed = [...new Set([...seenFeed, ...liveFeed])];
+  const rows = [...document.querySelectorAll('.drive-scoreboard > div')].map((row) => ({
+    name: clean(row.querySelector('.drive-scoreboard__name')?.textContent || ''),
+    player: row.getAttribute('data-player') || '',
+    mode: row.getAttribute('data-mode') || '',
+    score: num(row.getAttribute('data-score')),
+    health: num(row.getAttribute('data-health')),
+  }));
   return {
     speed_text: text('.drive-hud__speed'),
     mileage: text('.drive-hud__mileage'),
@@ -155,11 +192,34 @@ MULTIPLAYER_SAMPLE_JS = """
     status_text: state ? clean(state.innerText) : '',
     scoreboard_text: board ? clean(board.innerText).slice(0, 700) : '',
     scoreboard_names: names,
+    scoreboard_rows: rows,
     self_name: selfName,
     paint_feed: feed,
     hud_text: (hud.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 700),
     model_perf: globalThis.__driveModelPerf || null,
   };
+}
+"""
+
+# The room's paint feed scrolls: hits scored between two idle samples can be
+# gone from the DOM before the agent reads it. A page-side poll keeps every row
+# it sees, without a page evaluate blocking the render loop during play.
+MULTIPLAYER_FEED_RECORDER_JS = """
+() => {
+  if (globalThis.__driveAgentFeed) return true;
+  const seen = [];
+  globalThis.__driveAgentFeed = seen;
+  const clean = (value) => String(value || '').replace(/\\s+/g, ' ').trim();
+  const collect = () => {
+    for (const el of document.querySelectorAll('.drive-scoreboard__feed li')) {
+      const row = clean(el.textContent);
+      if (row && !seen.includes(row)) seen.push(row);
+    }
+    if (seen.length > 40) seen.splice(0, seen.length - 40);
+  };
+  setInterval(collect, 250);
+  collect();
+  return true;
 }
 """
 
@@ -181,6 +241,7 @@ class DriveSample:
     action_note: str = ""
     self_name: str = ""
     scoreboard_names: list[str] = field(default_factory=list)
+    scoreboard_rows: list[dict[str, Any]] = field(default_factory=list)
     paint_feed: list[str] = field(default_factory=list)
     status_text: str = ""
     hud_text: str = ""
