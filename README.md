@@ -51,6 +51,8 @@ agent-team explore --url http://192.168.1.238:8780 --click --clicks-per-page 3
 agent-team explore --url http://192.168.1.238:8780/feeds --content-selector .rss-reader --viewport 1280x720
 agent-team explore-compare --old old/report.json --new new/report.json
 agent-team play-drive --url http://192.168.1.238:8780/drive --city Phoenix --seconds 45 --screenshots
+agent-team play-drive-multi --url http://192.168.1.238:8780/drive --city Phoenix --players 2 --seconds 40 --screenshots
+
 agent-team drive-compare --old old/drive-report.json --new new/drive-report.json
 agent-team run --task "Describe the change to make in theDorey"
 agent-team run --task "..." --file frontend/src/app/app.ts
@@ -147,7 +149,9 @@ Every 250 ms it samples the HUD: speed (`mph`, reverse reads `R`), heading, alti
 
 Findings: `drive-start-failed`, `drive-console-error`, `drive-page-error` (error); `drive-failed-request`, `drive-slow-start` (over 15 s), `drive-no-movement`, `drive-steering-no-effect`, `drive-braking-no-effect` (warn). Aborted requests (`net::ERR_ABORTED`) are ignored. The `explorer` model then gives up to 8 recommendations for playability, fun, mechanics, graphics, immersion, controls and HUD; it is told the frame rate comes from headless software rendering and must not be treated as GPU speed. `--no-model` skips the call. Exit 1 when any error finding exists.
 
-`agent-team drive-compare --old <drive-report.json> --new <drive-report.json>` lists metric changes and new or fixed findings. Exit 1 when a new error finding exists.
+`agent-team play-drive-multi --url <drive page>` tests the multiplayer room. It opens `--players` separate headless browser contexts (default 2). Player 1 picks the city and joins from the landing card, and starts a solo drive first only if the room has no street; the other players press `#drive-start-melee-drive` (`Join room — drive`) from the landing card. After every scoreboard lists all joined players, all pages hold the same scripted keys at the same time (fire, jump, accelerate, steer, brake) for `--seconds` (default 45). It samples each HUD, the room status, scoreboard names and paintball hit feed, records speed, distance, collisions, impact speed, over-limit warnings, scoreboard player counts and the gap between players 0 and 1, and saves three screenshots per player with `--screenshots`. At the end, unless `--no-leave-check` is given, the last player clicks `Leave room` and the agent checks that the remaining scoreboard drops that player. It writes `drive-multiplayer-report.json` and `drive-multiplayer-report.md` to `explore-out/<UTC stamp>/`, including room metrics, per-player metrics, input segments, the combined timeline, room/HUD/scoreboard text, findings and model recommendations. Exit 1 when an error finding exists.
+
+`drive-compare` also reads `drive-multiplayer-report.json` files. `agent-team drive-compare --old <drive-report.json> --new <drive-report.json>` lists metric changes and new or fixed findings. Exit 1 when a new error finding exists.
 
 Playwright is an optional extra:
 

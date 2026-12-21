@@ -42,7 +42,23 @@ DEFAULT_PLAY_SCRIPT: tuple[PlaySegment, ...] = (
     ("jump", ("j",), 250),
     ("fire", ("Space",), 250),
     ("steer-left", ("w", "a"), 1100),
-    ("lower-view", ("ArrowDown",), 500),
+            ("lower-view", ("ArrowDown",), 500),
+)
+
+# Room play starts with a shot and a hop while the grid is close: that is when a
+# paintball can hit another player, and it exercises the room's shot/jump paths.
+MULTIPLAYER_PLAY_SCRIPT: tuple[PlaySegment, ...] = (
+    ("fire", ("Space",), 350),
+    ("jump", ("j",), 300),
+    ("accelerate", ("w",), 3000),
+    ("steer-left", ("w", "a"), 1100),
+    ("steer-right", ("w", "d"), 2200),
+    ("brake", ("s",), 1500),
+    ("coast", (), 500),
+    ("accelerate", ("w",), 2500),
+    ("cruise", ("w",), 2000),
+    ("fire", ("Space",), 300),
+    ("steer-left", ("w", "a"), 1100),
 )
 
 DRIVE_SAMPLE_JS = """
@@ -98,6 +114,54 @@ FRAMES_READ_JS = """
 () => ({ frames: window.__driveAgentFrames || 0, t: performance.now() })
 """
 
+MULTIPLAYER_SAMPLE_JS = """
+() => {
+  const hud = document.querySelector('#drive-hud');
+  if (!hud) return null;
+  const text = (sel) => {
+    const el = document.querySelector(sel);
+    return el ? (el.textContent || '').trim().replace(/\\s+/g, ' ') : '';
+  };
+  const clean = (value) => String(value || '').replace(/\\s+/g, ' ').trim();
+  const num = (value) => (value === undefined || value === null || value === '' ? null : Number(value));
+  const collisionEl = hud.querySelector('.drive-hud__collision');
+  const d = hud.dataset;
+  const state = document.querySelector('.drive-multiplayer-state');
+  const board = document.querySelector('.drive-scoreboard');
+  const names = [...document.querySelectorAll('.drive-scoreboard__name')]
+    .map((el) => clean(el.textContent))
+    .filter(Boolean);
+  const selfName = clean(document.querySelector('.drive-scoreboard__self .drive-scoreboard__name')?.textContent || '');
+  const feed = [...document.querySelectorAll('.drive-scoreboard__feed li')].map((el) => clean(el.textContent));
+  return {
+    speed_text: text('.drive-hud__speed'),
+    mileage: text('.drive-hud__mileage'),
+    limit: text('.drive-hud__limit'),
+    altitude_text: text('.drive-hud__altitude') || text('.drive-hud__flight'),
+    slip_text: text('.drive-hud__slip'),
+    collision: collisionEl ? (collisionEl.getAttribute('data-collision') || 'yes') : null,
+    collision_text: text('.drive-hud__collision'),
+    lat: num(d.lat),
+    lon: num(d.lon),
+    bearing: num(d.bearing),
+    altitude: num(d.altitude),
+    slip: num(d.slip),
+    imagery: d.imagery || '',
+    pattern: d.pattern || '',
+    camera: d.camera || '',
+    over_limit_mph: num(d.overLimit),
+    impact_mph: num(d.impactMph),
+    action_note: text('.drive-hud__action'),
+    status_text: state ? clean(state.innerText) : '',
+    scoreboard_text: board ? clean(board.innerText).slice(0, 700) : '',
+    scoreboard_names: names,
+    self_name: selfName,
+    paint_feed: feed,
+    hud_text: (hud.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 700),
+    model_perf: globalThis.__driveModelPerf || null,
+  };
+}
+"""
 
 @dataclass(slots=True)
 class DriveSample:
@@ -115,6 +179,10 @@ class DriveSample:
     over_limit_mph: float | None = None
     impact_mph: float | None = None
     action_note: str = ""
+    self_name: str = ""
+    scoreboard_names: list[str] = field(default_factory=list)
+    paint_feed: list[str] = field(default_factory=list)
+    status_text: str = ""
     hud_text: str = ""
 
 

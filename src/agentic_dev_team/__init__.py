@@ -11,6 +11,15 @@ from .drive_agent import (
     play_drive,
     recommend_drive,
 )
+from .drive_multiplayer import (
+    MultiplayerPlayerReport,
+    MultiplayerReport,
+    findings_from_multiplayer_report,
+    multiplayer_report_to_dict,
+    multiplayer_report_to_markdown,
+    play_drive_multiplayer,
+    recommend_drive_multiplayer,
+)
 from .explore import (
     ClickReport,
     ExploreReport,
@@ -39,6 +48,8 @@ __all__ = [
     "DriveSample",
     "DriveSegment",
     "ExploreReport",
+    "MultiplayerPlayerReport",
+    "MultiplayerReport",
     "Finding",
     "LoopResult",
     "PageReport",
@@ -56,8 +67,13 @@ __all__ = [
     "missing_models",
     "parse_edits",
     "parse_viewport",
+    "findings_from_multiplayer_report",
+    "multiplayer_report_to_dict",
+    "multiplayer_report_to_markdown",
     "play_drive",
+    "play_drive_multiplayer",
     "recommend_drive",
+    "recommend_drive_multiplayer",
     "recommend_explore",
     "report_to_dict",
     "report_to_markdown",

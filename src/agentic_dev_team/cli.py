@@ -18,6 +18,12 @@ from .drive_agent import (
     report_to_dict as drive_report_to_dict,
     report_to_markdown as drive_report_to_markdown,
 )
+from .drive_multiplayer import (
+    multiplayer_report_to_dict,
+    multiplayer_report_to_markdown,
+    play_drive_multiplayer,
+    recommend_drive_multiplayer,
+)
 from .explore import (
     compare_reports,
     explore_site,
@@ -312,6 +318,88 @@ def play_drive_cmd(
         f"Files: {json_path} , {md_path}\n"
         f"Screenshots: {shots if shots else 'off'}",
         title="Drive play result",
+    ))
+    if report.findings:
+        console.print(
+            Panel(
+                "\n".join(
+                    f"[{f.severity}] {f.kind}: {f.message}" for f in report.findings[:25]
+                ),
+                title="Findings",
+            )
+        )
+    console.print(Panel(recommendations, title="Recommendations"))
+    if errors:
+        raise typer.Exit(code=1)
+
+
+@app.command("play-drive-multi")
+def play_drive_multi_cmd(
+    url: str = typer.Option(
+        "http://192.168.1.238:8780/drive",
+        "--url",
+        "-u",
+        help="Drive game page URL (the /drive route).",
+    ),
+    city: str = typer.Option("Phoenix", "--city", help="Landing city chip to press."),
+    players: int = typer.Option(2, "--players", help="Number of browser players to join the room."),
+    seconds: float = typer.Option(45.0, "--seconds", help="Seconds of scripted play."),
+    start_timeout: int = typer.Option(
+        60, "--start-timeout", help="Seconds to wait for the landing, the HUD and the room."
+    ),
+    out: Path = typer.Option(Path("explore-out"), "--out", help="Folder for reports and screenshots."),
+    screenshots: bool = typer.Option(False, "--screenshots", help="Save start, middle and end screenshots per player."),
+    leave_check: bool = typer.Option(True, "--leave-check/--no-leave-check", help="Test one player leaving the room at the end."),
+    no_model: bool = typer.Option(False, "--no-model", help="Skip model recommendations."),
+    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+) -> None:
+    """Play the Street drive multiplayer room with several players and suggest improvements."""
+    settings = load_config(config)
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    out_dir = out / stamp
+    shots = out_dir / "screens" if screenshots else None
+    try:
+        report = play_drive_multiplayer(
+            url,
+            city=city,
+            player_count=players,
+            seconds=seconds,
+            start_timeout_ms=start_timeout * 1000,
+            screenshot_dir=shots,
+            leave_check=leave_check,
+        )
+    except RuntimeError as exc:
+        console.print(Panel(str(exc), title="Multiplayer play failed"))
+        raise typer.Exit(code=2)
+
+    if no_model:
+        recommendations = "Model recommendations skipped (--no-model)."
+    else:
+        try:
+            recommendations = recommend_drive_multiplayer(settings, report)
+        except Exception as exc:  # noqa: BLE001
+            recommendations = f"Model recommendations failed: {exc}"
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = out_dir / "drive-multiplayer-report.json"
+    md_path = out_dir / "drive-multiplayer-report.md"
+    json_path.write_text(
+        json.dumps(multiplayer_report_to_dict(report, recommendations), indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    md_path.write_text(multiplayer_report_to_markdown(report, recommendations), encoding="utf-8")
+
+    errors = sum(1 for finding in report.findings if finding.severity == "error")
+    warns = sum(1 for finding in report.findings if finding.severity == "warn")
+    console.print(Panel.fit(
+        f"Game: {report.start_url} ({report.city}, multiplayer room, {report.player_count} players)\n"
+        f"Started: {report.started} ({report.start_ms} ms)\n"
+        f"Played: {report.played_seconds:.1f} s\n"
+        f"Joined: {report.metrics.get('players_joined', 0)}/{report.player_count}\n"
+        f"Findings: {len(report.findings)} ({errors} error, {warns} warn)\n"
+        f"Files: {json_path} , {md_path}\n"
+        f"Screenshots: {shots if shots else 'off'}",
+        title="Drive multiplayer play result",
     ))
     if report.findings:
         console.print(
