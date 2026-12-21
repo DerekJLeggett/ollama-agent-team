@@ -25,6 +25,7 @@ class WorkflowSettings:
     deploy_commands: list[str]
     target_paths: list[str] = field(default_factory=list)
     workspace_path: str = "../dorey-htpc"
+    patch_retries: int = 1
 
 
 @dataclass(slots=True)
@@ -71,6 +72,7 @@ def load_config(path: Path | str = Path("config/defaults.yaml")) -> AppConfig:
             )
         ),
         deploy_commands=list(workflow_data.get("deploy_commands", [])),
+        patch_retries=int(os.getenv("PATCH_RETRIES", workflow_data.get("patch_retries", 1))),
     )
 
     return AppConfig(

@@ -90,12 +90,12 @@ For each iteration:
    {"summary": "one sentence", "edits": [{"path": "frontend/src/app/x.ts", "find": "exact text", "replace": "new text"}]}
    ```
 
-4. The loop checks each edit: path inside `target_paths`, file exists, `find` matches exactly once, at most `max_files_per_patch` files. Then it writes the files, keeping their line endings.
+4. The loop checks each edit: path inside `target_paths`, file exists, `find` matches exactly once, at most `max_files_per_patch` files. Then it writes the files, keeping their line endings. If the JSON is bad or an edit does not apply, the builder is asked again with the error text (`patch_retries`, default 1 extra try). Nothing is written until every edit passes the checks.
 5. The loop commits the changed files on the branch. It adds a fallback git identity only when the repo has no `user.email`.
 6. `reviewer` reads the edits and reports risks. It does not edit.
 7. The loop runs `test_commands`. On pass it runs `deploy_commands` then `smoke_commands`, and returns `passed`. On fail it saves the output for the next iteration.
 
-The loop does not push and does not open a PR. It stops with these statuses on failure:
+The loop does not push and does not open a PR. The default models use `qwen3.5:4b` for all roles except `triage` (`llama3.2:3b`). It stops with these statuses on failure:
 `not_a_git_repo`, `dirty_workspace`, `branch_failed`, `git_failed`, `llm_failed`, `patch_failed`, `no_patch`, `deploy_failed`, `smoke_failed`, `failed`.
 
 The loop needs a clean working tree. It refuses to run when there are uncommitted changes, so its patch never mixes with your own work.
@@ -116,7 +116,7 @@ reads and suggests; it does not edit files or deploy.
 
 - The roles only see the gathered files (budget 12,000 characters). They do not read the whole repo or run commands.
 - Small models give generic advice. Check every patch before you use it.
-- The loop stops on the first bad JSON edit. It does not retry the same role.
+- The loop retries a bad patch `patch_retries` times, then stops with `patch_failed`.
 - The loop commits on a local branch and does not push or open a PR.
 
 ## Ollama base URL notes

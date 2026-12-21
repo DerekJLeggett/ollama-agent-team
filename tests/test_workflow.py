@@ -158,6 +158,56 @@ def test_fixer_retries_after_test_failure(tmp_path: Path) -> None:
     assert "Last test output" in fixer_prompt
 
 
+def test_implementer_retries_once_with_the_apply_error(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    replies = [
+        _edits("app/hello.py", "not in the file", "world", "bad find"),
+        _edits("app/hello.py", "hello", "world", "greet world"),
+    ]
+
+    def implementer(prompt: str) -> str:
+        return replies.pop(0)
+
+    router = FakeRouter(
+        {
+            "planner": "Plan.",
+            "implementer": implementer,
+            "reviewer": "Looks fine.",
+            "fixer": "unused",
+        }
+    )
+
+    result = AgentTeam(config=_config(), workspace_path=tmp_path, model_router=router).run(
+        "Change the hello greeting to world"
+    )
+
+    assert result.status == "passed"
+    assert "attempt 1/2: Edit 0 in app/hello.py" in result.report
+    implementer_prompts = [p for r, p in router.calls if r == "implementer"]
+    assert len(implementer_prompts) == 2
+    assert "Your previous reply could not be applied" in implementer_prompts[1]
+    assert "matched 0 time" in implementer_prompts[1]
+    assert (tmp_path / "app" / "hello.py").read_text(encoding="utf-8") == "print('world')\n"
+
+
+def test_run_stops_after_last_patch_retry(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    router = FakeRouter(
+        {
+            "planner": "Plan.",
+            "implementer": _edits("app/hello.py", "not in the file", "world"),
+            "reviewer": "unused",
+            "fixer": "unused",
+        }
+    )
+
+    result = AgentTeam(config=_config(), workspace_path=tmp_path, model_router=router).run("demo task")
+
+    assert result.status == "patch_failed"
+    assert len([r for r, _ in router.calls if r == "implementer"]) == 2
+    assert (tmp_path / "app" / "hello.py").read_text(encoding="utf-8") == "print('hello')\n"
+
+
 def test_run_returns_llm_failed_on_ollama_error(tmp_path: Path) -> None:
     _init_repo(tmp_path)
     team = AgentTeam(config=_config(), workspace_path=tmp_path, model_router=FailingRouter())

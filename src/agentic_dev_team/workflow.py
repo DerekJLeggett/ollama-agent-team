@@ -209,29 +209,40 @@ class AgentTeam:
             report_lines.append(f"planner: {self._summarize(plan)}")
 
             builder = "implementer" if iteration == 1 else "fixer"
-            try:
-                raw_edits = self._require_llm(
-                    builder,
-                    self._role_prompt(builder, task, iteration, last_test_output, context),
-                )
-            except Exception as exc:  # noqa: BLE001
-                return self._llm_failed(task, iteration, report_lines, exc, last_test_output)
+            builder_prompt = self._role_prompt(builder, task, iteration, last_test_output, context)
+            summary = ""
+            edits: list[PatchEdit] = []
+            touched: list[Path] = []
+            attempts = max(0, self.config.workflow.patch_retries) + 1
+            patch_error = ""
+            for attempt in range(1, attempts + 1):
+                try:
+                    raw_edits = self._require_llm(builder, builder_prompt)
+                except Exception as exc:  # noqa: BLE001
+                    return self._llm_failed(task, iteration, report_lines, exc, last_test_output)
 
-            try:
-                summary, edits = parse_edits(raw_edits, self.config.workflow.max_files_per_patch)
-            except PatchError as exc:
-                report_lines.append(f"{builder}: {exc}")
+                try:
+                    summary, edits = parse_edits(raw_edits, self.config.workflow.max_files_per_patch)
+                    touched = apply_edits(self.workspace_path, edits, self.config.workflow.target_paths)
+                    patch_error = ""
+                    break
+                except PatchError as exc:
+                    patch_error = str(exc)
+                    report_lines.append(f"{builder} attempt {attempt}/{attempts}: {patch_error}")
+                    if attempt < attempts:
+                        builder_prompt = (
+                            self._role_prompt(builder, task, iteration, last_test_output, context)
+                            + f"\n\nYour previous reply could not be applied: {patch_error}\n"
+                            + "Return corrected JSON only. Copy 'find' text exactly from the code context."
+                        )
+
+            if patch_error:
+                report_lines.append(f"{builder}: could not apply edits: {patch_error}")
                 return LoopResult(task, iteration, "patch_failed", "\n".join(report_lines), last_test_output)
 
             if not edits:
                 report_lines.append(f"{builder}: no edits returned ({summary or 'no summary'})")
                 return LoopResult(task, iteration, "no_patch", "\n".join(report_lines), last_test_output)
-
-            try:
-                touched = apply_edits(self.workspace_path, edits, self.config.workflow.target_paths)
-            except PatchError as exc:
-                report_lines.append(f"{builder}: could not apply edits: {exc}")
-                return LoopResult(task, iteration, "patch_failed", "\n".join(report_lines), last_test_output)
 
             relative_touched = [p.relative_to(self.workspace_path).as_posix() for p in touched]
             report_lines.append(

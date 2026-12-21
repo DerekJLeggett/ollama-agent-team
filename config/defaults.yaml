@@ -6,15 +6,17 @@ ollama:
   num_predict: 1024
   models:
     planner: qwen3.5:4b
-    implementer: qwen3:1.7b
+    implementer: qwen3.5:4b
     reviewer: qwen3.5:4b
-    fixer: qwen3:1.7b
+    fixer: qwen3.5:4b
     triage: llama3.2:3b
 workflow:
   # TheDorey checkout that the agent team works on.
   workspace_path: ../dorey-htpc
   max_iterations: 5
   max_files_per_patch: 8
+  # Extra tries when a patch is bad JSON or an edit does not apply.
+  patch_retries: 1
   target_paths:
     - frontend/src
     - frontend/src-tauri/src
