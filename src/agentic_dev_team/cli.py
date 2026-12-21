@@ -53,6 +53,11 @@ def run(
     pr: bool = typer.Option(
         False, "--pr", help="Push the branch and open a pull request with gh after all checks pass."
     ),
+    allow_test_edits: bool = typer.Option(
+        False,
+        "--allow-test-edits",
+        help="Allow edits to test files for this run, even when the config says false.",
+    ),
     config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
 ) -> None:
     settings = load_config(config)
@@ -71,6 +76,7 @@ def run(
         initial_output=initial_output,
         push=push,
         open_pr=pr,
+        allow_test_edits=True if allow_test_edits else None,
     )
     console.print(Panel.fit(result.report, title=f"Run result: {result.status}"))
     if result.last_test_output:

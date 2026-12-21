@@ -286,6 +286,35 @@ def test_run_blocks_test_edits_by_default(tmp_path: Path) -> None:
     assert len([r for r, _ in router.calls if r == "implementer"]) == 2
 
 
+def test_run_flag_allows_test_edits_for_one_run(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    (tmp_path / "app" / "test_hello.py").write_text("print('hello')\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-qm", "add test"], cwd=tmp_path, check=True)
+    config = _config()
+    config.workflow.test_commands = [
+        f'"{sys.executable}" -c "import pathlib,sys; '
+        "sys.exit(0 if 'world' in pathlib.Path('app/test_hello.py').read_text() else 1)\""
+    ]
+    router = FakeRouter(
+        {
+            "planner": "Plan.",
+            "implementer": _edits("app/test_hello.py", "hello", "world"),
+            "reviewer": "unused",
+            "fixer": "unused",
+        }
+    )
+
+    result = AgentTeam(config=config, workspace_path=tmp_path, model_router=router).run(
+        "Change the hello greeting to world", allow_test_edits=True
+    )
+
+    assert result.status == "passed"
+    assert "Test edits: allowed for this run" in result.report
+    assert (tmp_path / "app" / "test_hello.py").read_text(encoding="utf-8") == "print('world')\n"
+    assert config.workflow.allow_test_edits is False
+
+
 def test_push_publishes_the_branch_to_origin(tmp_path: Path) -> None:
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "--bare", "-q", str(origin)], check=True)

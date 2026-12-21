@@ -49,6 +49,7 @@ agent-team run --task "..." --file frontend/src/app/app.ts
 agent-team run --task "Fix the failing test" --test-output failing.log
 agent-team run --task "..." --push        # push the branch after checks pass
 agent-team run --task "..." --pr          # push and open a PR with gh
+agent-team run --task "..." --allow-test-edits   # allow edits to test files for this run
 ```
 
 The `run` command exits 0 only when the run status is `passed`.
@@ -93,7 +94,7 @@ For each iteration:
    {"summary": "one sentence", "edits": [{"path": "frontend/src/app/x.ts", "find": "exact text", "replace": "new text"}]}
    ```
 
-4. The loop checks each edit: path inside `target_paths`, file exists, `find` matches exactly once, at most `max_files_per_patch` files. It also refuses edits to test files (`test_*`, `*_test.py`, `*.spec.*`, `*.test.*`, or files under `tests/`, `e2e/`, `spec/`, `specs/`) unless `allow_test_edits: true` (`ALLOW_TEST_EDITS=1`). Then it writes the files, keeping their line endings. If the JSON is bad or an edit does not apply, the builder is asked again with the error text (`patch_retries`, default 1 extra try). Nothing is written until every edit passes the checks.
+4. The loop checks each edit: path inside `target_paths`, file exists, `find` matches exactly once, at most `max_files_per_patch` files. It also refuses edits to test files (`test_*`, `*_test.py`, `*.spec.*`, `*.test.*`, or files under `tests/`, `e2e/`, `spec/`, `specs/`) unless `allow_test_edits: true` (`ALLOW_TEST_EDITS=1`) or you pass `--allow-test-edits`. Then it writes the files, keeping their line endings. If the JSON is bad or an edit does not apply, the builder is asked again with the error text (`patch_retries`, default 1 extra try). Nothing is written until every edit passes the checks.
 5. The loop commits the changed files on the branch. It adds a fallback git identity only when the repo has no `user.email`.
 6. `reviewer` reads the edits, their summary, and the committed diff (first and last 3,000 characters), and reports risks. It does not edit. Long test output is cut to 4,000 characters, keeping both the start and the end so the failure lines stay visible.
 7. The loop runs `test_commands`. On pass it runs `deploy_commands` then `smoke_commands`, and returns `passed`. On fail it saves the output for the next iteration.

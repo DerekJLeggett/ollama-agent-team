@@ -172,6 +172,7 @@ class AgentTeam:
         initial_output: str = "",
         push: bool = False,
         open_pr: bool = False,
+        allow_test_edits: bool | None = None,
     ) -> LoopResult:
         report_lines: list[str] = [f"Task: {task}"]
 
@@ -205,6 +206,11 @@ class AgentTeam:
             report_lines.append(
                 f"Seeded test output: {len(initial_output)} char(s) shown to the roles in iteration 1"
             )
+        test_edits_allowed = (
+            self.config.workflow.allow_test_edits if allow_test_edits is None else allow_test_edits
+        )
+        if allow_test_edits is True and not self.config.workflow.allow_test_edits:
+            report_lines.append("Test edits: allowed for this run")
 
         for iteration in range(1, self.config.workflow.max_iterations + 1):
             report_lines.append(f"Iteration {iteration}: plan -> patch -> review -> tests -> deploy/smoke")
@@ -245,7 +251,7 @@ class AgentTeam:
                         self.workspace_path,
                         edits,
                         self.config.workflow.target_paths,
-                        allow_test_edits=self.config.workflow.allow_test_edits,
+                        allow_test_edits=test_edits_allowed,
                     )
                     patch_error = ""
                     break
