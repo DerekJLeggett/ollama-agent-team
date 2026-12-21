@@ -13,6 +13,7 @@ from .patches import PatchEdit, PatchError, apply_edits, parse_edits
 
 REPORT_TEST_CHARS = 4000
 PROMPT_TEST_CHARS = 4000
+REVIEW_DIFF_CHARS = 3000
 
 EDIT_JSON_RULE = (
     "Return ONLY a JSON object, no prose and no markdown fences:\n"
@@ -20,7 +21,9 @@ EDIT_JSON_RULE = (
     '"find": "<exact existing text>", "replace": "<new text>"}]}\n'
     "Rules: each 'find' must be an exact copy of text that appears once in the file. "
     "Use the smallest find text that is unique. Do not edit more than "
-    "MAX_FILES file(s). If no change is needed, return an empty edits list.\n"
+    "MAX_FILES file(s). Fix the root cause; do not change test expectations to match "
+    "wrong output unless the task explicitly asks for that. "
+    "If no change is needed, return an empty edits list.\n"
 )
 
 
@@ -101,9 +104,13 @@ class AgentTeam:
 
     @staticmethod
     def _truncate(text: str, max_chars: int) -> str:
+        """Keep the start and the end. Failures usually sit at the end."""
         if len(text) <= max_chars:
             return text
-        return f"... (first {max_chars} of {len(text)} chars)\n{text[:max_chars]}"
+        head_chars = max_chars // 2
+        tail_chars = max_chars - head_chars
+        omitted = len(text) - max_chars
+        return f"{text[:head_chars]}\n... ({omitted} chars omitted) ...\n{text[-tail_chars:]}"
 
     def _role_prompt(
         self,
@@ -114,7 +121,11 @@ class AgentTeam:
         context: CodeContext,
     ) -> str:
         guidance = {
-            "planner": "Create a short, concrete plan for the change. Name files and functions.",
+            "planner": (
+                "Create a short, concrete plan for the change. Name files and functions. "
+                "Find the root cause. Do not propose changing test expectations to match "
+                "wrong output unless the task explicitly asks for that."
+            ),
             "implementer": "Return the smallest set of exact edits that implements the plan.",
             "reviewer": "Identify risks, regressions, and missing tests in the edits. Do not edit.",
             "fixer": "Return exact edits that fix the failing tests without breaking the rest.",
@@ -158,6 +169,7 @@ class AgentTeam:
         *,
         branch: str | None = None,
         extra_files: Sequence[Path | str] = (),
+        initial_output: str = "",
     ) -> LoopResult:
         report_lines: list[str] = [f"Task: {task}"]
 
@@ -186,7 +198,11 @@ class AgentTeam:
             return LoopResult(task, 0, "branch_failed", "\n".join(report_lines))
         report_lines.append(f"Branch: {branch_name}")
 
-        last_test_output = ""
+        last_test_output = initial_output
+        if initial_output:
+            report_lines.append(
+                f"Seeded test output: {len(initial_output)} char(s) shown to the roles in iteration 1"
+            )
 
         for iteration in range(1, self.config.workflow.max_iterations + 1):
             report_lines.append(f"Iteration {iteration}: plan -> patch -> review -> tests -> deploy/smoke")
@@ -267,6 +283,9 @@ class AgentTeam:
             review_prompt += "\n\nEdits applied:\n" + "\n".join(
                 f"- {edit.path}: {self._summarize(edit.replace, 120)}" for edit in edits
             )
+            diff = self._git("show", "--format=", "HEAD")
+            if diff.returncode == 0 and diff.stdout.strip():
+                review_prompt += "\n\nDiff:\n" + self._truncate(diff.stdout, REVIEW_DIFF_CHARS)
             try:
                 review = self._require_llm("reviewer", review_prompt)
             except Exception as exc:  # noqa: BLE001

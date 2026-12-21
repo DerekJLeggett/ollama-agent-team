@@ -46,6 +46,7 @@ agent-team doctor
 agent-team triage
 agent-team run --task "Describe the change to make in theDorey"
 agent-team run --task "..." --file frontend/src/app/app.ts
+agent-team run --task "Fix the failing test" --test-output failing.log
 ```
 
 The `run` command exits 0 only when the run status is `passed`.
@@ -84,7 +85,7 @@ For each iteration:
 
 1. Gather code context. The loop scans files under `target_paths`, skips build and dependency folders, and picks up to 5 files whose path or text matches task words. `--file` paths are added first. The text budget is 12,000 characters.
 2. `planner` writes a short plan.
-3. `implementer` (iteration 1) or `fixer` (later iterations, with the last test output) returns JSON edits:
+3. `implementer` (iteration 1) or `fixer` (later iterations, with the last test output) returns JSON edits. `--test-output <file>` seeds the last test output for iteration 1:
 
    ```json
    {"summary": "one sentence", "edits": [{"path": "frontend/src/app/x.ts", "find": "exact text", "replace": "new text"}]}
@@ -92,8 +93,10 @@ For each iteration:
 
 4. The loop checks each edit: path inside `target_paths`, file exists, `find` matches exactly once, at most `max_files_per_patch` files. Then it writes the files, keeping their line endings. If the JSON is bad or an edit does not apply, the builder is asked again with the error text (`patch_retries`, default 1 extra try). Nothing is written until every edit passes the checks.
 5. The loop commits the changed files on the branch. It adds a fallback git identity only when the repo has no `user.email`.
-6. `reviewer` reads the edits and reports risks. It does not edit.
+6. `reviewer` reads the edits, their summary, and the committed diff (first and last 3,000 characters), and reports risks. It does not edit. Long test output is cut to 4,000 characters, keeping both the start and the end so the failure lines stay visible.
 7. The loop runs `test_commands`. On pass it runs `deploy_commands` then `smoke_commands`, and returns `passed`. On fail it saves the output for the next iteration.
+
+The planner and builder prompts tell the model to fix the root cause and not to change test expectations to match wrong output unless the task asks for it.
 
 The loop does not push and does not open a PR. The default models use `qwen3.5:4b` for all roles except `triage` (`llama3.2:3b`). It stops with these statuses on failure:
 `not_a_git_repo`, `dirty_workspace`, `branch_failed`, `git_failed`, `llm_failed`, `patch_failed`, `no_patch`, `deploy_failed`, `smoke_failed`, `failed`.

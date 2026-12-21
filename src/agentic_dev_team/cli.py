@@ -42,12 +42,23 @@ def run(
     file: list[Path] = typer.Option(
         [], "--file", help="Extra file to include in the code context. Repeatable."
     ),
+    test_output: Optional[Path] = typer.Option(
+        None,
+        "--test-output",
+        help="File with failing test output to show the roles in iteration 1.",
+    ),
     config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
 ) -> None:
     settings = load_config(config)
     workspace = workspace_path or Path(settings.workflow.workspace_path)
     team = AgentTeam(config=settings, workspace_path=workspace)
-    result = team.run(task, branch=branch, extra_files=file)
+    initial_output = ""
+    if test_output:
+        if not test_output.is_file():
+            console.print(f"Test output file not found: {test_output}")
+            raise typer.Exit(code=2)
+        initial_output = test_output.read_text(encoding="utf-8", errors="replace")
+    result = team.run(task, branch=branch, extra_files=file, initial_output=initial_output)
     console.print(Panel.fit(result.report, title=f"Run result: {result.status}"))
     if result.last_test_output:
         console.print(Panel(result.last_test_output, title="Last output", expand=False))

@@ -208,6 +208,60 @@ def test_run_stops_after_last_patch_retry(tmp_path: Path) -> None:
     assert (tmp_path / "app" / "hello.py").read_text(encoding="utf-8") == "print('hello')\n"
 
 
+def test_truncate_keeps_head_and_tail() -> None:
+    text = "START" + ("x" * 500) + "FAIL_AT_END"
+
+    short = AgentTeam._truncate(text, 80)
+
+    assert short.startswith("START")
+    assert short.endswith("FAIL_AT_END")
+    assert "chars omitted" in short
+    assert len(short) <= 130
+
+
+def test_reviewer_receives_the_committed_diff(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    router = FakeRouter(
+        {
+            "planner": "Plan.",
+            "implementer": _edits("app/hello.py", "hello", "world", "greet world"),
+            "reviewer": "Looks fine.",
+            "fixer": "unused",
+        }
+    )
+
+    AgentTeam(config=_config(), workspace_path=tmp_path, model_router=router).run(
+        "Change the hello greeting to world"
+    )
+
+    reviewer_prompt = [p for r, p in router.calls if r == "reviewer"][0]
+    assert "Diff:" in reviewer_prompt
+    assert "-print('hello')" in reviewer_prompt
+    assert "+print('world')" in reviewer_prompt
+
+
+def test_initial_output_is_shown_in_iteration_one(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    router = FakeRouter(
+        {
+            "planner": "Plan.",
+            "implementer": _edits("app/hello.py", "hello", "world", "greet world"),
+            "reviewer": "Looks fine.",
+            "fixer": "unused",
+        }
+    )
+
+    result = AgentTeam(config=_config(), workspace_path=tmp_path, model_router=router).run(
+        "Change the hello greeting to world",
+        initial_output="FAILED app/test_x.py::test_greeting - expected world",
+    )
+
+    assert result.status == "passed"
+    assert "Seeded test output" in result.report
+    implementer_prompt = [p for r, p in router.calls if r == "implementer"][0]
+    assert "FAILED app/test_x.py::test_greeting" in implementer_prompt
+
+
 def test_run_returns_llm_failed_on_ollama_error(tmp_path: Path) -> None:
     _init_repo(tmp_path)
     team = AgentTeam(config=_config(), workspace_path=tmp_path, model_router=FailingRouter())
