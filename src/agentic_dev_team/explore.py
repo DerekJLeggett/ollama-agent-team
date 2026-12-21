@@ -33,8 +33,18 @@ MEASURE_JS = """
     document.querySelectorAll('button, [role="button"], input[type="button"], input[type="submit"]')
   );
   const unnamed = buttons.filter((b) => {
-    const text = (b.innerText || b.value || '').trim();
-    return !text && !b.getAttribute('aria-label') && !b.getAttribute('title');
+    // Use textContent: hidden controls have text but innerText is empty.
+    const text = (b.textContent || b.value || '').trim();
+    const labelledby = (b.getAttribute('aria-labelledby') || '')
+      .split(/\\s+/)
+      .filter(Boolean)
+      .map((id) => {
+        const el = document.getElementById(id);
+        return el ? (el.textContent || '').trim() : '';
+      })
+      .join(' ')
+      .trim();
+    return !text && !labelledby && !b.getAttribute('aria-label') && !b.getAttribute('title');
   }).length;
   const images = Array.from(document.images || []);
   const noAlt = images.filter((img) => !img.hasAttribute('alt')).length;

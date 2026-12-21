@@ -1,5 +1,6 @@
 from agentic_dev_team.config import AppConfig, OllamaSettings, WorkflowSettings
 from agentic_dev_team.explore import (
+    MEASURE_JS,
     ClickReport,
     ExploreReport,
     PageReport,
@@ -170,6 +171,11 @@ def test_findings_from_clicks_report_errors() -> None:
     assert ("error", "click-error") in kinds
     assert ("warn", "click-failed-request") in kinds
     assert any("after clicking 'Schedule'" in f.message for f in findings)
+
+
+def test_measure_js_names_hidden_controls_by_text_content() -> None:
+    assert "textContent" in MEASURE_JS
+    assert "aria-labelledby" in MEASURE_JS
 
 
 def test_click_timeout_is_a_warning_not_an_app_error() -> None:
