@@ -11,6 +11,13 @@ from rich.panel import Panel
 
 from .config import load_config
 from .diagnostics import fetch_ollama_models, missing_models, workspace_git_state
+from .drive_agent import (
+    compare_drive_reports,
+    play_drive,
+    recommend_drive,
+    report_to_dict as drive_report_to_dict,
+    report_to_markdown as drive_report_to_markdown,
+)
 from .explore import (
     compare_reports,
     explore_site,
@@ -238,6 +245,127 @@ def explore(
         console.print(Panel("\n".join(lines), title="Findings"))
     console.print(Panel(recommendations, title="Recommendations"))
     if errors:
+        raise typer.Exit(code=1)
+
+
+@app.command("play-drive")
+def play_drive_cmd(
+    url: str = typer.Option(
+        "http://192.168.1.238:8780/drive",
+        "--url",
+        "-u",
+        help="Drive game page URL (the /drive route).",
+    ),
+    city: str = typer.Option("Phoenix", "--city", help="Landing city chip to press."),
+    mode: str = typer.Option("drive", "--mode", help="Game mode: drive or fly."),
+    seconds: float = typer.Option(45.0, "--seconds", help="Seconds of scripted play."),
+    start_timeout: int = typer.Option(
+        60, "--start-timeout", help="Seconds to wait for the landing and the HUD."
+    ),
+    out: Path = typer.Option(Path("explore-out"), "--out", help="Folder for reports and screenshots."),
+    screenshots: bool = typer.Option(False, "--screenshots", help="Save start, middle and end screenshots."),
+    no_model: bool = typer.Option(False, "--no-model", help="Skip model recommendations."),
+    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+) -> None:
+    """Play the Street drive game with real keys, measure it, and suggest improvements."""
+    settings = load_config(config)
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    out_dir = out / stamp
+    shots = out_dir / "screens" if screenshots else None
+    try:
+        report = play_drive(
+            url,
+            city=city,
+            mode=mode,
+            seconds=seconds,
+            start_timeout_ms=start_timeout * 1000,
+            screenshot_dir=shots,
+        )
+    except RuntimeError as exc:
+        console.print(Panel(str(exc), title="Drive play failed"))
+        raise typer.Exit(code=2)
+
+    if no_model:
+        recommendations = "Model recommendations skipped (--no-model)."
+    else:
+        try:
+            recommendations = recommend_drive(settings, report)
+        except Exception as exc:  # noqa: BLE001
+            recommendations = f"Model recommendations failed: {exc}"
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = out_dir / "drive-report.json"
+    md_path = out_dir / "drive-report.md"
+    json_path.write_text(
+        json.dumps(drive_report_to_dict(report, recommendations), indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    md_path.write_text(drive_report_to_markdown(report, recommendations), encoding="utf-8")
+
+    errors = sum(1 for finding in report.findings if finding.severity == "error")
+    warns = sum(1 for finding in report.findings if finding.severity == "warn")
+    console.print(Panel.fit(
+        f"Game: {report.start_url} ({report.city}, solo {report.mode})\n"
+        f"Started: {report.started} ({report.start_ms} ms)\n"
+        f"Played: {report.played_seconds:.1f} s\n"
+        f"Findings: {len(report.findings)} ({errors} error, {warns} warn)\n"
+        f"Files: {json_path} , {md_path}\n"
+        f"Screenshots: {shots if shots else 'off'}",
+        title="Drive play result",
+    ))
+    if report.findings:
+        console.print(
+            Panel(
+                "\n".join(
+                    f"[{f.severity}] {f.kind}: {f.message}" for f in report.findings[:25]
+                ),
+                title="Findings",
+            )
+        )
+    console.print(Panel(recommendations, title="Recommendations"))
+    if errors:
+        raise typer.Exit(code=1)
+
+
+@app.command("drive-compare")
+def drive_compare_cmd(
+    old: Path = typer.Option(..., "--old", help="Earlier drive-report.json."),
+    new: Path = typer.Option(..., "--new", help="Newer drive-report.json."),
+    out: Optional[Path] = typer.Option(None, "--out", help="Optional path for the diff JSON."),
+) -> None:
+    """Show what changed between two drive play reports."""
+    try:
+        old_data = json.loads(old.read_text(encoding="utf-8"))
+        new_data = json.loads(new.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        console.print(Panel(str(exc), title="Compare failed"))
+        raise typer.Exit(code=2)
+    diff = compare_drive_reports(old_data, new_data)
+    if out:
+        out.write_text(json.dumps(diff, indent=2, ensure_ascii=False), encoding="utf-8")
+    lines: list[str] = []
+    if diff["metrics"]:
+        lines.append("Metric changes:")
+        for item in diff["metrics"]:
+            lines.append(
+                f"  {item['metric']}: {item['old']} -> {item['new']} ({item['delta']:+})"
+            )
+    else:
+        lines.append("Metric changes: none")
+    if diff["new_findings"]:
+        lines.append(f"New findings: {len(diff['new_findings'])}")
+        for item in diff["new_findings"]:
+            lines.append(f"  + [{item.get('severity')}] {item.get('kind')}: {item.get('message')}")
+    else:
+        lines.append("New findings: none")
+    if diff["fixed_findings"]:
+        lines.append(f"Fixed since old run: {len(diff['fixed_findings'])}")
+        for item in diff["fixed_findings"]:
+            lines.append(f"  - [{item.get('severity')}] {item.get('kind')}: {item.get('message')}")
+    console.print(Panel("\n".join(lines), title="Drive diff"))
+    if out:
+        console.print(f"Diff written to {out}")
+    if diff["new_error_count"]:
         raise typer.Exit(code=1)
 
 

@@ -3,6 +3,14 @@
 from .config import AppConfig, load_config
 from .context import CodeContext, gather_context
 from .diagnostics import fetch_ollama_models, missing_models, workspace_git_state
+from .drive_agent import (
+    DriveReport,
+    DriveSample,
+    DriveSegment,
+    compare_drive_reports,
+    play_drive,
+    recommend_drive,
+)
 from .explore import (
     ClickReport,
     ExploreReport,
@@ -27,6 +35,9 @@ __all__ = [
     "AgentTeam",
     "ClickReport",
     "CodeContext",
+    "DriveReport",
+    "DriveSample",
+    "DriveSegment",
     "ExploreReport",
     "Finding",
     "LoopResult",
@@ -34,6 +45,7 @@ __all__ = [
     "PatchEdit",
     "PatchError",
     "apply_edits",
+    "compare_drive_reports",
     "compare_reports",
     "explore_site",
     "fetch_ollama_models",
@@ -44,6 +56,8 @@ __all__ = [
     "missing_models",
     "parse_edits",
     "parse_viewport",
+    "play_drive",
+    "recommend_drive",
     "recommend_explore",
     "report_to_dict",
     "report_to_markdown",

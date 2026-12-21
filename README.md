@@ -50,6 +50,8 @@ agent-team explore --url http://192.168.1.238:8780 --max-pages 12 --screenshots
 agent-team explore --url http://192.168.1.238:8780 --click --clicks-per-page 3
 agent-team explore --url http://192.168.1.238:8780/feeds --content-selector .rss-reader --viewport 1280x720
 agent-team explore-compare --old old/report.json --new new/report.json
+agent-team play-drive --url http://192.168.1.238:8780/drive --city Phoenix --seconds 45 --screenshots
+agent-team drive-compare --old old/drive-report.json --new new/drive-report.json
 agent-team run --task "Describe the change to make in theDorey"
 agent-team run --task "..." --file frontend/src/app/app.ts
 agent-team run --task "Fix the failing test" --test-output failing.log
@@ -136,6 +138,16 @@ Layout usage findings:
 Rule findings (`error` / `warn`) are written next to the page table. The `explorer` model (`qwen3.5:4b`) then gives up to 5 recommendations from those facts. Output goes to `explore-out/<UTC stamp>/report.json` and `report.md`; `--screenshots` adds `screens/page-NN.png` (or `page-WIDTHxHEIGHT-NN.png` with `--viewports`) and a Screenshots section with relative image links in `report.md`. `--no-model` skips the model call. The command exits 1 when any `error` finding exists, 0 otherwise.
 
 `agent-team explore-compare --old <report.json> --new <report.json>` lists findings that are new in the newer report, findings that are fixed since the older report, and pages added or gone. Findings match on kind, URL and message. Exit 1 when a new `error` finding exists. `--out <file>` writes the diff as JSON.
+
+### Game-playing drive agent
+
+`agent-team play-drive --url <drive page>` plays the Street drive game (`/drive`) as a player in headless Chromium. It reads the Controls sheet if present, picks `--city` (default `Phoenix`) and presses `#drive-start-solo-drive` (`--mode fly` presses `#drive-start-solo-fly`), waits for `#drive-hud` and `.drive-page--immersive`, then holds the default keys through a fixed script (W accelerate, W+A/W+D steer, S brake, J jump, Space fire) for `--seconds` (default 45). It presses only those keys and Escape to close the controls sheet.
+
+Every 250 ms it samples the HUD: speed (`mph`, reverse reads `R`), heading, altitude, slip, collision, coordinates, HUD text, and the browser frame rate from `requestAnimationFrame`. `--screenshots` saves `screens/drive-01-start.png`, `drive-02-mid.png` and `drive-03-end.png`. It writes `drive-report.json` and `drive-report.md` to `explore-out/<UTC stamp>/`, with metrics (max/avg speed, distance, heading change, altitude range, slip, collisions, headless fps), input-segment results, a timeline, HUD and controls text, findings and screenshots.
+
+Findings: `drive-start-failed`, `drive-console-error`, `drive-page-error` (error); `drive-failed-request`, `drive-slow-start` (over 15 s), `drive-no-movement`, `drive-steering-no-effect`, `drive-braking-no-effect` (warn). Aborted requests (`net::ERR_ABORTED`) are ignored. The `explorer` model then gives up to 8 recommendations for playability, fun, mechanics, graphics, immersion, controls and HUD; it is told the frame rate comes from headless software rendering and must not be treated as GPU speed. `--no-model` skips the call. Exit 1 when any error finding exists.
+
+`agent-team drive-compare --old <drive-report.json> --new <drive-report.json>` lists metric changes and new or fixed findings. Exit 1 when a new error finding exists.
 
 Playwright is an optional extra:
 
