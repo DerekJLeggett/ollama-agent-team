@@ -72,6 +72,9 @@ DRIVE_SAMPLE_JS = """
     imagery: d.imagery || '',
     pattern: d.pattern || '',
     camera: d.camera || '',
+    over_limit_mph: num(d.overLimit),
+    impact_mph: num(d.impactMph),
+    action_note: text('.drive-hud__action'),
     hud_text: (hud.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 700),
     model_perf: globalThis.__driveModelPerf || null,
   };
@@ -109,6 +112,9 @@ class DriveSample:
     lat: float | None = None
     lon: float | None = None
     fps: float | None = None
+    over_limit_mph: float | None = None
+    impact_mph: float | None = None
+    action_note: str = ""
     hud_text: str = ""
 
 
@@ -206,6 +212,9 @@ def summarize_samples(
     slips = [abs(s.slip_deg) for s in samples if s.slip_deg is not None]
     fps_values = [s.fps for s in samples if s.fps is not None]
     collisions = [s.collision for s in samples if s.collision]
+    over_limits = [s.over_limit_mph for s in samples if s.over_limit_mph]
+    impacts = [s.impact_mph for s in samples if s.impact_mph]
+    action_notes = sorted({s.action_note for s in samples if s.action_note})
     return {
         "samples": len(samples),
         "duration_s": round((samples[-1].t_ms / 1000.0) if samples else 0.0, 1),
@@ -220,6 +229,10 @@ def summarize_samples(
         "max_slip_deg": round(max(slips), 1) if slips else None,
         "collision_samples": len(collisions),
         "collision_kinds": sorted({str(kind) for kind in collisions}),
+        "over_limit_samples": len(over_limits),
+        "max_over_limit_mph": round(max(over_limits), 1) if over_limits else 0.0,
+        "max_impact_mph": round(max(impacts), 1) if impacts else 0.0,
+        "action_notes": action_notes,
         "segments": len(segments),
         "fps_avg_headless": round(sum(fps_values) / len(fps_values), 1) if fps_values else None,
     }
@@ -703,6 +716,9 @@ def play_drive(
                         lat=data.get("lat"),
                         lon=data.get("lon"),
                         fps=fps,
+                        over_limit_mph=data.get("over_limit_mph"),
+                        impact_mph=data.get("impact_mph"),
+                        action_note=str(data.get("action_note", "") or ""),
                         hud_text=str(data.get("hud_text", "") or ""),
                     )
                     report.samples.append(sample)

@@ -61,8 +61,8 @@ def _report(**overrides) -> DriveReport:
     samples = [
         _sample(t_ms=0, speed_mph=0.0, bearing=0.0),
         _sample(t_ms=1000, action="accelerate", speed_mph=20.0, bearing=0.0, lat=33.44858, altitude_m=2.0),
-        _sample(t_ms=2000, action="steer-left", speed_mph=30.0, bearing=30.0, lat=33.44876, altitude_m=4.0, slip_deg=5.0),
-        _sample(t_ms=3000, action="brake", speed_mph=10.0, bearing=30.0, lat=33.4489, altitude_m=4.0, collision="building"),
+        _sample(t_ms=2000, action="steer-left", speed_mph=30.0, bearing=30.0, lat=33.44876, altitude_m=4.0, slip_deg=5.0, over_limit_mph=5.0, action_note="Paintball fired"),
+        _sample(t_ms=3000, action="brake", speed_mph=10.0, bearing=30.0, lat=33.4489, altitude_m=4.0, collision="building", impact_mph=18.0),
     ]
     segments = [
         DriveSegment("accelerate", "w", 3000, 0.0, 47.0, 0.0, 0.0, 12.0, 0),
@@ -116,6 +116,10 @@ def test_summarize_samples_builds_gameplay_metrics() -> None:
     assert metrics["max_slip_deg"] == 5.0
     assert metrics["collision_samples"] == 1
     assert metrics["collision_kinds"] == ["building"]
+    assert metrics["over_limit_samples"] == 1
+    assert metrics["max_over_limit_mph"] == 5.0
+    assert metrics["max_impact_mph"] == 18.0
+    assert metrics["action_notes"] == ["Paintball fired"]
     assert metrics["fps_avg_headless"] == 10.0
     assert metrics["segments"] == 4
 
