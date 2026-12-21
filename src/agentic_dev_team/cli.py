@@ -8,6 +8,7 @@ from rich.console import Console
 from rich.panel import Panel
 
 from .config import load_config
+from .diagnostics import fetch_ollama_models, missing_models, workspace_git_state
 from .triage import triage_regressions
 from .workflow import AgentTeam
 
@@ -18,14 +19,29 @@ console = Console()
 @app.command()
 def doctor(config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file.")) -> None:
     settings = load_config(config)
+    installed, error = fetch_ollama_models(settings.ollama.base_url)
+    if error:
+        ollama_line = f"Ollama: unreachable ({error})"
+    else:
+        missing = missing_models(settings.ollama.models, installed or [])
+        if missing:
+            ollama_line = "Ollama: missing models: " + ", ".join(missing)
+        else:
+            ollama_line = "Ollama: reachable; all role models installed"
+    workspace_line = (
+        f"Workspace: {settings.workflow.workspace_path} "
+        f"({workspace_git_state(settings.workflow.workspace_path)})"
+    )
     console.print(Panel.fit(
         f"Ollama base URL: {settings.ollama.base_url}\n"
-        f"Workspace: {settings.workflow.workspace_path}\n"
+        f"{ollama_line}\n"
+        f"{workspace_line}\n"
         f"Planner model: {settings.ollama.models.get('planner', 'unset')}\n"
         f"Triage model: {settings.ollama.models.get('triage', 'unset')}\n"
         f"Max iterations: {settings.workflow.max_iterations}\n"
         f"Test commands: {len(settings.workflow.test_commands)}\n"
-        f"Deploy commands: {len(settings.workflow.deploy_commands)}",
+        f"Deploy commands: {len(settings.workflow.deploy_commands)}\n"
+        f"Allow test edits: {settings.workflow.allow_test_edits}",
         title="Agent Team Config",
     ))
 
@@ -83,6 +99,32 @@ def run(
         console.print(Panel(result.last_test_output, title="Last output", expand=False))
     if result.status != "passed":
         raise typer.Exit(code=1)
+
+
+@app.command()
+def plan(
+    task: str = typer.Option(..., "--task", "-t", help="Task to plan."),
+    workspace_path: Optional[Path] = typer.Option(
+        None, "--workspace-path", help="Workspace to read. Defaults to the config value."
+    ),
+    file: list[Path] = typer.Option(
+        [], "--file", help="Extra file to include in the code context. Repeatable."
+    ),
+    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+) -> None:
+    """Gather code context and ask the planner for a plan. Changes nothing."""
+    settings = load_config(config)
+    workspace = workspace_path or Path(settings.workflow.workspace_path)
+    team = AgentTeam(config=settings, workspace_path=workspace)
+    try:
+        answer, context = team.plan(task, extra_files=file)
+    except Exception as exc:  # noqa: BLE001
+        console.print(Panel(str(exc), title="Plan failed"))
+        raise typer.Exit(code=1)
+    root = team.workspace_path
+    names = ", ".join(p.relative_to(root).as_posix() for p in context.files) or "none"
+    console.print(Panel.fit(f"Context files: {names}", title="Plan context"))
+    console.print(Panel(answer, title="Plan"))
 
 
 @app.command()

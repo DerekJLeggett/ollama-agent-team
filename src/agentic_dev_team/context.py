@@ -81,7 +81,9 @@ STOP_WORDS = {
 
 TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{2,}")
 
-MAX_FILE_BYTES = 150_000
+# Large single-file components are common (drive.component.ts is ~400 KB).
+# The per-file output budget still trims what the model sees.
+MAX_FILE_BYTES = 600_000
 MAX_SCANNED_FILES = 3000
 
 
@@ -194,24 +196,45 @@ def gather_context(
     if not chosen:
         return CodeContext(text="No matching files found in the workspace.", files=[])
 
-    blocks: list[str] = []
-    used = 0
-    included: list[Path] = []
+    entries: list[tuple[Path, str, str]] = []
     for path in chosen:
         rel = path.relative_to(root).as_posix()
         try:
             content = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        header = f"--- {rel} ---\n"
-        remaining = max_chars - used - len(header)
-        if remaining <= 0:
-            break
-        if len(content) > remaining:
-            content = content[:remaining].rstrip() + "\n... (truncated)"
-        block = header + content
-        blocks.append(block)
-        used += len(block) + 2
+        entries.append((path, f"--- {rel} ---\n", content))
+    if not entries:
+        return CodeContext(text="No matching files found in the workspace.", files=[])
+
+    # Split the budget across files so one large file cannot hide the rest.
+    share = max(1, max_chars // len(entries))
+    taken: list[int] = []
+    used = 0
+    for _, header, content in entries:
+        room = max(0, share - len(header))
+        take = min(len(content), room)
+        taken.append(take)
+        used += len(header) + take + 2
+
+    leftover = max_chars - used
+    if leftover > 0:
+        for index, (_, header, content) in enumerate(entries):
+            if leftover <= 0:
+                break
+            if taken[index] < len(content):
+                extra = min(leftover, len(content) - taken[index])
+                taken[index] += extra
+                leftover -= extra
+
+    blocks: list[str] = []
+    included: list[Path] = []
+    for (path, header, content), take in zip(entries, taken):
+        if take < len(content):
+            body = content[:take].rstrip() + "\n... (truncated)"
+        else:
+            body = content
+        blocks.append(header + body)
         included.append(path)
 
     return CodeContext(text="\n\n".join(blocks), files=included)

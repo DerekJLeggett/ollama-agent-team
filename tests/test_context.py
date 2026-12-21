@@ -34,6 +34,27 @@ def test_gather_context_picks_files_that_match_the_task(tmp_path: Path) -> None:
     assert "node_modules" not in context.text
 
 
+def test_large_extra_file_does_not_crowd_out_matched_files(tmp_path: Path) -> None:
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "stop-sign.ts").write_text("export const stopSign = 'Ran a stop sign';\n", encoding="utf-8")
+    (app / "extra.ts").write_text("x" * 5000, encoding="utf-8")
+
+    context = gather_context(
+        tmp_path,
+        "stop sign failure",
+        target_paths=["app"],
+        extra_files=["app/extra.ts"],
+        max_files=2,
+        max_chars=1200,
+    )
+
+    names = [p.name for p in context.files]
+    assert names == ["extra.ts", "stop-sign.ts"]
+    assert "Ran a stop sign" in context.text
+    assert context.text.count("truncated") >= 1
+
+
 def test_gather_context_includes_extra_files_first_and_respects_budget(tmp_path: Path) -> None:
     app = tmp_path / "app"
     app.mkdir()

@@ -158,6 +158,17 @@ class AgentTeam:
             request_timeout=180,
         )
 
+    def plan(self, task: str, *, extra_files: Sequence[Path | str] = ()) -> tuple[str, CodeContext]:
+        """Ask the planner for a plan only. No branch, no edits, no tests."""
+        context = gather_context(
+            self.workspace_path,
+            task,
+            target_paths=self.config.workflow.target_paths,
+            extra_files=extra_files,
+        )
+        prompt = self._role_prompt("planner", task, 1, "", context)
+        return self._require_llm("planner", prompt), context
+
     def _report_files(self, context: CodeContext) -> str:
         if not context.files:
             return "none"

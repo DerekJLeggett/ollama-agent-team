@@ -2,6 +2,7 @@
 
 from .config import AppConfig, load_config
 from .context import CodeContext, gather_context
+from .diagnostics import fetch_ollama_models, missing_models, workspace_git_state
 from .patches import PatchEdit, PatchError, apply_edits, parse_edits
 from .triage import triage_regressions
 from .workflow import AgentTeam, LoopResult
@@ -14,8 +15,11 @@ __all__ = [
     "PatchEdit",
     "PatchError",
     "apply_edits",
+    "fetch_ollama_models",
     "gather_context",
     "load_config",
+    "missing_models",
     "parse_edits",
     "triage_regressions",
+    "workspace_git_state",
 ]

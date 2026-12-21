@@ -42,7 +42,8 @@ ollama list
 7. Run the agent CLI against theDorey (the default `workspace_path` is `../dorey-htpc`):
 
 ```bash
-agent-team doctor
+agent-team doctor                     # Ollama, models, workspace state
+agent-team plan --task "..."           # plan only: no branch, no edits, no tests
 agent-team triage
 agent-team run --task "Describe the change to make in theDorey"
 agent-team run --task "..." --file frontend/src/app/app.ts
@@ -59,6 +60,12 @@ The `run` command exits 0 only when the run status is `passed`.
 ```bash
 docker compose run --rm agent-team python -m pytest -q
 ```
+
+## Doctor and plan
+
+`agent-team doctor` checks the Ollama URL, lists any configured role model that is not installed, and shows the workspace state (`clean`, `dirty (uncommitted changes)`, `not a git repo` or `missing`).
+
+`agent-team plan --task "..."` gathers the same code context as `run`, asks only the planner, and prints the context file names and the plan. It works on a dirty tree and changes nothing: no branch, no edit, no test.
 
 ## TheDorey targeting
 
@@ -146,7 +153,7 @@ The client sets `num_ctx: 8192`, `num_predict: 1024`, and `reasoning=False` (thi
 
 ## Project layout
 
-- `src/agentic_dev_team/` core orchestration code (`cli.py`, `config.py`, `context.py`, `llm.py`, `patches.py`, `triage.py`, `workflow.py`)
+- `src/agentic_dev_team/` core orchestration code (`cli.py`, `config.py`, `context.py`, `diagnostics.py`, `llm.py`, `patches.py`, `triage.py`, `workflow.py`)
 - `config/defaults.yaml` model and workflow defaults
 - `tests/` starter tests
 - `docker-compose.yml` local service stack
