@@ -7,11 +7,29 @@ ollama:
   models:
     planner: qwen3.5:4b
     implementer: llama3.1:8b
+    qa: qwen3.5:4b
     reviewer: qwen3.5:4b
     fixer: llama3.1:8b
     triage: llama3.2:3b
     test_agent: qwen3.5:4b
     explorer: qwen3.5:4b
+  # Models tried in order when the primary model for a role fails, times out,
+  # or returns an invalid reply. Each role can have its own chain.
+  fallbacks:
+    planner: [gemma3:4b]
+    implementer: [gemma3:4b]
+    qa: [gemma3:4b]
+    reviewer: [gemma3:4b]
+    fixer: [gemma3:4b]
+    triage: [qwen3.5:4b]
+    test_agent: [gemma3:4b]
+    explorer: [gemma3:4b]
+  # Optional per-role sampling temperature. Default is 0.2.
+  temperatures:
+    reviewer: 0.1
+  # Optional role prompt overrides for the workflow roles (planner,
+  # implementer, fixer, qa, reviewer). Leave a role out to use the built-in prompt.
+  prompts: {}
 workflow:
   # TheDorey checkout that the agent team works on.
   workspace_path: ../dorey-htpc
@@ -19,7 +37,7 @@ workflow:
   max_files_per_patch: 8
   # Extra tries when a patch is bad JSON or an edit does not apply.
   patch_retries: 1
-  # Leave false: the agent must fix code, not change test expectations.
+  # Enable only for QA to append tests. Builders cannot edit test files.
   allow_test_edits: false
   target_paths:
     - frontend/src
@@ -34,3 +52,17 @@ workflow:
   # deploy_commands:
   #   - THEDOREY_DEPLOY_HOST=minime THEDOREY_DEPLOY_DIR=dorey-htpc THEDOREY_DEPLOY_PACKAGE=server bash scripts/deploy-headless.sh
   deploy_commands: []
+ops:
+  # Live checks for `agent-team ops`. Units are systemd units checked over SSH
+  # with key auth (BatchMode). scope is "user" (systemctl --user) or "system".
+  # Leave ssh_host empty to skip the unit checks.
+  ssh_host: minime
+  units:
+    - name: thedorey-headless
+      scope: user
+    - name: thedorey-kiosk
+      scope: system
+  http_checks:
+    - name: thedorey-web
+      url: http://192.168.1.238:8780/
+      expect_status: 200

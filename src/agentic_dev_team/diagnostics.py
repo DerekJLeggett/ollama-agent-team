@@ -30,13 +30,20 @@ def fetch_ollama_models(base_url: str, timeout: float = 5.0) -> tuple[list[str] 
     return installed, ""
 
 
-def missing_models(configured: dict[str, str], installed: list[str]) -> list[str]:
-    """Return 'role: model' entries whose model is not installed."""
+def missing_models(
+    configured: dict[str, str | list[str]], installed: list[str]
+) -> list[str]:
+    """Return 'role: model' entries whose model is not installed.
+
+    A role value may be one model name or a list (primary plus fallbacks).
+    """
     names = {normalize_model(name) for name in installed}
     missing: list[str] = []
-    for role, model in configured.items():
-        if normalize_model(model) not in names:
-            missing.append(f"{role}: {model}")
+    for role, value in configured.items():
+        chain = [value] if isinstance(value, str) else list(value)
+        for model in chain:
+            if normalize_model(model) not in names:
+                missing.append(f"{role}: {model}")
     return missing
 
 

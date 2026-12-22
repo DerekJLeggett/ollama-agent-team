@@ -1,0 +1,1464 @@
+{
+  "report": {
+    "start_url": "http://192.168.1.238:8780/drive",
+    "city": "Phoenix",
+    "player_count": 2,
+    "requested_seconds": 35.0,
+    "modes": [
+      "drive",
+      "fly"
+    ],
+    "played_seconds": 35.2,
+    "started": true,
+    "start_ms": 30971,
+    "error": null,
+    "controls_text": "Controls✕ Close⌨ Keyboard🎮 Controller Click a binding, then press the key you want. Escape cancels — and no key is bound to two actions, so the one that had it is swapped rather than silenced. AcceleratePedal down — also climbs while flyingWBrake / reverseBrake, then reverse once stopped — descends while flyingSSteer leftTurn the wheel leftASteer rightTurn the wheel rightDFirePaintballs — the roof turret, or the Gatling in flightSpaceJumpHop the car off the roadJTurret modeManual, nearest car, or the street’s foeTLook leftTurn the camera left in free lookQLook rightTurn the camera right in free lookELook upTip the camera toward the horizonRLook downTip the camera back to the roadFClimb / raise viewClimb while flying, or lift the camera over the street↑Descend / lower viewDescend while flying, or bring the camera back down↓ Page shortcuts: Esc closes the round result, and Shift+R puts a moved result back and unpins it. Map size How far either side of the street is in the map. Online the room takes the change at once and pulls every car inside it. 1 mi2 mi3 mi5 mi10 mi20 mi ↻ Reset keyboard to defaults",
+    "players": [
+      {
+        "index": 0,
+        "name": "Driver 23",
+        "mode": "drive",
+        "joined": true,
+        "join_ms": 2923,
+        "error": null,
+        "status_text": "Room connected · driving · 120 mph top speed Leave room",
+        "hud_text": "0 mph 45 mph limit Less info Hold W to go ↑ ⛳ Gate 1/5 · 55 m · lap 0 street level 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390",
+        "scoreboard_text": "Free for all · 2 players 1. 👑 Driver 23 0 pts · lap 0 2. 🚁 Pilot 07 🚁 12 m up · 0 pts",
+        "paint_feed": [
+          "Phoenix → you"
+        ],
+        "samples": [
+          {
+            "t_ms": 641,
+            "action": "ready",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": null,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 0
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "0 mph 45 mph limit Less info Hold W to go street level Wrecked — respawning 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 12475,
+            "action": "coast",
+            "speed_mph": -2.0,
+            "speed_text": "2 mph R",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448973,
+            "lon": -112.073816,
+            "fps": 2.4,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "2 mph R 45 mph limit Less info ↑ ⛳ Gate 1/5 · 46 m · lap 0 street level Turret radar: nearest car 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 13821,
+            "action": "coast",
+            "speed_mph": -10.0,
+            "speed_text": "10 mph R",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448916,
+            "lon": -112.073815,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "10 mph R 45 mph limit Less info ↑ ⛳ Gate 1/5 · 54 m · lap 0 street level 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 15623,
+            "action": "coast",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448889,
+            "lon": -112.073814,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "0 mph 45 mph limit Less info Hold W to go ↑ ⛳ Gate 1/5 · 55 m · lap 0 street level 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 16975,
+            "action": "coast",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448889,
+            "lon": -112.073814,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "0 mph 45 mph limit Less info Hold W to go ↑ ⛳ Gate 1/5 · 55 m · lap 0 street level 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 18751,
+            "action": "coast",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448889,
+            "lon": -112.073814,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "0 mph 45 mph limit Less info Hold W to go ↑ ⛳ Gate 1/5 · 55 m · lap 0 street level 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 20111,
+            "action": "coast",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448889,
+            "lon": -112.073814,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "0 mph 45 mph limit Less info Hold W to go ↑ ⛳ Gate 1/5 · 55 m · lap 0 street level 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 21892,
+            "action": "coast",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448889,
+            "lon": -112.073814,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "0 mph 45 mph limit Less info Hold W to go ↑ ⛳ Gate 1/5 · 55 m · lap 0 street level 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 23660,
+            "action": "coast",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448889,
+            "lon": -112.073814,
+            "fps": 2.3,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "0 mph 45 mph limit Less info Hold W to go ↑ ⛳ Gate 1/5 · 55 m · lap 0 street level 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 24988,
+            "action": "coast",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448889,
+            "lon": -112.073814,
+            "fps": 2.3,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "0 mph 45 mph limit Less info Hold W to go ↑ ⛳ Gate 1/5 · 55 m · lap 0 street level 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 26776,
+            "action": "coast",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448889,
+            "lon": -112.073814,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "0 mph 45 mph limit Less info Hold W to go ↑ ⛳ Gate 1/5 · 55 m · lap 0 street level 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 28144,
+            "action": "coast",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448889,
+            "lon": -112.073814,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "1. 👑 Driver 23",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → you"
+            ],
+            "status_text": "Room connected · driving · 120 mph top speed Leave room",
+            "hud_text": "0 mph 45 mph limit Less info Hold W to go ↑ ⛳ Gate 1/5 · 55 m · lap 0 street level 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          }
+        ],
+        "segments": [
+          {
+            "label": "wait",
+            "keys": "none",
+            "duration_ms": 451,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "wait",
+            "keys": "none",
+            "duration_ms": 2600,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "accelerate",
+            "keys": "w",
+            "duration_ms": 1602,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "arm-turret",
+            "keys": "s+t",
+            "duration_ms": 450,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "brake",
+            "keys": "s",
+            "duration_ms": 1000,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "coast",
+            "keys": "none",
+            "duration_ms": 1580,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": -10.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "coast",
+            "keys": "none",
+            "duration_ms": 1796,
+            "start_speed_mph": -10.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "coast",
+            "keys": "none",
+            "duration_ms": 1785,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "coast",
+            "keys": "none",
+            "duration_ms": 3550,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "coast",
+            "keys": "none",
+            "duration_ms": 1819,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "wait",
+            "keys": "none",
+            "duration_ms": 450,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "wait",
+            "keys": "none",
+            "duration_ms": 2600,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "accelerate",
+            "keys": "w",
+            "duration_ms": 1601,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          }
+        ],
+        "metrics": {
+          "samples": 12,
+          "duration_s": 28.1,
+          "max_speed_mph": 10.0,
+          "avg_speed_mph": 1.0,
+          "moving_fraction": 0.17,
+          "distance_m": 70.2,
+          "heading_change_deg": 0.0,
+          "altitude_min_m": 0,
+          "altitude_max_m": 0,
+          "altitude_gain_m": 0,
+          "max_slip_deg": 0,
+          "collision_samples": 0,
+          "collision_kinds": [],
+          "over_limit_samples": 0,
+          "max_over_limit_mph": 0.0,
+          "max_impact_mph": 0.0,
+          "action_notes": [],
+          "segments": 13,
+          "fps_avg_headless": 2.2
+        }
+      },
+      {
+        "index": 1,
+        "name": "Pilot 07",
+        "mode": "fly",
+        "joined": true,
+        "join_ms": 7479,
+        "error": null,
+        "status_text": "Room connected · flying · 180 mph top speed Leave room",
+        "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390",
+        "scoreboard_text": "Free for all · 2 players 1. 👑 Driver 23 0 pts · lap 0 2. 🚁 Pilot 07 🚁 12 m up · 0 pts",
+        "paint_feed": [
+          "Phoenix → Driver 23"
+        ],
+        "samples": [
+          {
+            "t_ms": 1290,
+            "action": "ready",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": null,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 70 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 13138,
+            "action": "hover",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": 2.4,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 14486,
+            "action": "hover",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 16282,
+            "action": "hover",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 17647,
+            "action": "hover",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 19433,
+            "action": "hover",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 20774,
+            "action": "hover",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 22551,
+            "action": "hover",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": 2.3,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 24324,
+            "action": "hover",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": 2.3,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 25645,
+            "action": "hover",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": 2.3,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 27464,
+            "action": "hover",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": 2.2,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          },
+          {
+            "t_ms": 28795,
+            "action": "hover",
+            "speed_mph": 0.0,
+            "speed_text": "0 mph",
+            "bearing": 359.1,
+            "altitude_m": 0,
+            "slip_deg": 0,
+            "collision": null,
+            "lat": 33.448426,
+            "lon": -112.073805,
+            "fps": 2.3,
+            "over_limit_mph": null,
+            "impact_mph": null,
+            "action_note": "",
+            "self_name": "2. 🚁 Pilot 07",
+            "scoreboard_names": [
+              "1. 👑 Driver 23",
+              "2. 🚁 Pilot 07"
+            ],
+            "scoreboard_rows": [
+              {
+                "name": "1. 👑 Driver 23",
+                "player": "Driver 23",
+                "mode": "drive",
+                "score": 0,
+                "health": 100
+              },
+              {
+                "name": "2. 🚁 Pilot 07",
+                "player": "Pilot 07",
+                "mode": "fly",
+                "score": 0,
+                "health": 100
+              }
+            ],
+            "paint_feed": [
+              "Phoenix → Driver 23"
+            ],
+            "status_text": "Room connected · flying · 180 mph top speed Leave room",
+            "hud_text": "0 mph Less info 🚁 12 m up 5 mi map ⚠ AZ 511 alert · Apache, Cochise, Coconino +12 more SR 89A closed between between approximately mileposts 387-390"
+          }
+        ],
+        "segments": [
+          {
+            "label": "descend",
+            "keys": "ArrowDown",
+            "duration_ms": 451,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "descend",
+            "keys": "ArrowDown",
+            "duration_ms": 2600,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "hover",
+            "keys": "none",
+            "duration_ms": 1602,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "fire",
+            "keys": "Space",
+            "duration_ms": 450,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "hover",
+            "keys": "none",
+            "duration_ms": 1000,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "hover",
+            "keys": "none",
+            "duration_ms": 1580,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "hover",
+            "keys": "none",
+            "duration_ms": 1796,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "hover",
+            "keys": "none",
+            "duration_ms": 1785,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "hover",
+            "keys": "none",
+            "duration_ms": 3550,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "hover",
+            "keys": "none",
+            "duration_ms": 1819,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "descend",
+            "keys": "ArrowDown",
+            "duration_ms": 450,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "descend",
+            "keys": "ArrowDown",
+            "duration_ms": 2600,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          },
+          {
+            "label": "hover",
+            "keys": "none",
+            "duration_ms": 1601,
+            "start_speed_mph": 0.0,
+            "end_speed_mph": 0.0,
+            "bearing_change_deg": 0.0,
+            "start_altitude_m": 0,
+            "end_altitude_m": 0,
+            "collisions": 0
+          }
+        ],
+        "metrics": {
+          "samples": 12,
+          "duration_s": 28.8,
+          "max_speed_mph": 0.0,
+          "avg_speed_mph": 0.0,
+          "moving_fraction": 0.0,
+          "distance_m": 0.0,
+          "heading_change_deg": 0.0,
+          "altitude_min_m": 0,
+          "altitude_max_m": 0,
+          "altitude_gain_m": 0,
+          "max_slip_deg": 0,
+          "collision_samples": 0,
+          "collision_kinds": [],
+          "over_limit_samples": 0,
+          "max_over_limit_mph": 0.0,
+          "max_impact_mph": 0.0,
+          "action_notes": [],
+          "segments": 13,
+          "fps_avg_headless": 2.3
+        }
+      }
+    ],
+    "leave_tested": true,
+    "leave_observed": true,
+    "leave_ms": 871,
+    "leave_detail": "observer scoreboard 2 -> 2",
+    "metrics": {
+      "players": 2,
+      "players_joined": 2,
+      "modes": {
+        "drive": 1,
+        "fly": 1
+      },
+      "scoreboard_modes": {
+        "drive": 1,
+        "fly": 1
+      },
+      "scoreboard_max_players": 2,
+      "others_seen_min": 1,
+      "others_seen_max": 1,
+      "paint_fired": true,
+      "paint_feed_samples": 24,
+      "paint_feed_rows_max": 1,
+      "paint_feed_unique": [
+        "Phoenix → Driver 23",
+        "Phoenix → you"
+      ],
+      "cross_mode_hit_samples": 0,
+      "cross_mode_hits_unique": 0,
+      "cross_mode_hits": [],
+      "cross_mode_drive_to_fly": 0,
+      "cross_mode_fly_to_drive": 0,
+      "joined_scores": {
+        "Driver 23": 0,
+        "Pilot 07": 0
+      },
+      "max_points": 0,
+      "min_separation_m": null,
+      "avg_separation_m": null,
+      "max_speed_mph": 10.0,
+      "avg_speed_mph": 0.5,
+      "distance_m": 70.2,
+      "collisions_total": 0,
+      "max_impact_mph": 0.0,
+      "over_limit_samples": 0,
+      "max_over_limit_mph": 0.0,
+      "fps_avg_headless": 2.2,
+      "leave_tested": true,
+      "leave_observed": true
+    },
+    "findings": [
+      {
+        "severity": "warn",
+        "kind": "drive-mp-slow-start",
+        "url": "http://192.168.1.238:8780/drive",
+        "message": "the room took 30971 ms for every player to join"
+      },
+      {
+        "severity": "warn",
+        "kind": "drive-mp-no-cross-mode-hits",
+        "url": "http://192.168.1.238:8780/drive",
+        "message": "flying and driving players did not paint each other in this session"
+      },
+      {
+        "severity": "warn",
+        "kind": "drive-mp-no-points",
+        "url": "http://192.168.1.238:8780/drive",
+        "message": "no player scored a point in the mixed room"
+      }
+    ],
+    "console_errors": [],
+    "page_errors": [],
+    "failed_requests": [],
+    "screenshots": []
+  },
+  "recommendations": "Model recommendations skipped (--no-model)."
+}

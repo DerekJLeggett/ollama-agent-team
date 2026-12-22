@@ -13,6 +13,30 @@ def test_task_terms_drops_short_and_common_words() -> None:
     assert "test" not in terms
 
 
+def test_gather_context_explains_task_with_only_common_words(tmp_path: Path) -> None:
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "calc.py").write_text("def multiply(a, b):\n    return a * b\n", encoding="utf-8")
+
+    context = gather_context(tmp_path, "add app fix", target_paths=["app"])
+
+    assert context.files == []
+    assert "no searchable words" in context.text
+    assert "--file" in context.text
+
+
+def test_gather_context_lists_terms_when_no_file_matches(tmp_path: Path) -> None:
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "calc.py").write_text("def multiply(a, b):\n    return a * b\n", encoding="utf-8")
+
+    context = gather_context(tmp_path, "zebra rocket", target_paths=["app"])
+
+    assert context.files == []
+    assert "zebra" in context.text
+    assert "rocket" in context.text
+
+
 def test_gather_context_picks_files_that_match_the_task(tmp_path: Path) -> None:
     app = tmp_path / "frontend" / "src" / "app"
     app.mkdir(parents=True)
@@ -73,3 +97,13 @@ def test_gather_context_includes_extra_files_first_and_respects_budget(tmp_path:
     assert [p.name for p in context.files] == ["a.py"]
     assert len(context.text) <= 140
     assert "truncated" in context.text
+
+
+def test_focus_includes_distant_matching_lines_once(tmp_path):
+    file = tmp_path / "large.ts"
+    file.write_text("unrelated\n" * 900 + "method() {\n  correct();\n}\n")
+    ctx = gather_context(tmp_path, "task", extra_files=["large.ts"], max_chars=300,
+                         focus={"large.ts": ["method()", "correct()", "absent"]})
+    assert ctx.text.count("correct();") == 1
+    assert "method() {" in ctx.text
+    assert ctx.files == [file]

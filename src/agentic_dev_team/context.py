@@ -147,6 +147,7 @@ def gather_context(
     extra_files: Sequence[Path | str] = (),
     max_files: int = 5,
     max_chars: int = 12000,
+    focus: dict[str, list[str]] | None = None,
 ) -> CodeContext:
     """Pick the files most related to the task and include their text."""
     root = Path(workspace).resolve()
@@ -166,6 +167,15 @@ def gather_context(
             break
 
     terms = task_terms(task)
+    if not terms and len(chosen) < max_files:
+        return CodeContext(
+            text=(
+                "No matching files found in the workspace. "
+                "The task has no searchable words because all words are short or common words. "
+                "Add a file name or a specific term to the task, or pass the file with --file."
+            ),
+            files=[],
+        )
     if terms and len(chosen) < max_files:
         scored: list[tuple[int, Path, str]] = []
         for path in _iter_files(root, target_paths):
@@ -194,7 +204,13 @@ def gather_context(
         _ = scored
 
     if not chosen:
-        return CodeContext(text="No matching files found in the workspace.", files=[])
+        return CodeContext(
+            text=(
+                f"No matching files found in the workspace for: {', '.join(terms)}. "
+                "Add a file name or a specific term to the task, or pass the file with --file."
+            ),
+            files=[],
+        )
 
     entries: list[tuple[Path, str, str]] = []
     for path in chosen:
@@ -203,6 +219,19 @@ def gather_context(
             content = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
+        anchors = (focus or {}).get(rel, [])
+        if anchors:
+            lines = content.splitlines()
+            selected: set[int] = set()
+            for anchor in anchors:
+                hit = next((i for i, line in enumerate(lines) if anchor in line), None)
+                if hit is not None:
+                    selected.update(range(max(0, hit - 2), min(len(lines), hit + 12)))
+            if selected:
+                content = "\n".join(
+                    ("... \n" if i and i - 1 not in selected else "") + lines[i]
+                    for i in sorted(selected)
+                )
         entries.append((path, f"--- {rel} ---\n", content))
     if not entries:
         return CodeContext(text="No matching files found in the workspace.", files=[])

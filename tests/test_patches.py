@@ -116,3 +116,20 @@ def test_apply_edits_rejects_paths_outside_targets(tmp_path: Path) -> None:
     with pytest.raises(PatchError, match="leaves the workspace"):
         apply_edits(tmp_path, traversal, ["app"])
     assert (tmp_path / "outside.py").read_text(encoding="utf-8") == "old"
+
+
+@pytest.mark.parametrize("find", ["call();", "call();\n", "    call();", "    call();\n"])
+def test_whole_typescript_statement_removal_preserves_next_indent(tmp_path, find):
+    target = tmp_path / "app.ts"
+    target.write_bytes(b"function f() {\r\n    call();\r\n    next();\r\n}\r\n")
+    _, edits = parse_edits(_payload([{"path": "app.ts", "find": find, "replace": ""}]), 1)
+    apply_edits(tmp_path, edits)
+    assert target.read_bytes() == b"function f() {\r\n    next();\r\n}\r\n"
+
+
+def test_inline_removal_leaves_surrounding_code(tmp_path):
+    target = tmp_path / "app.ts"
+    target.write_text("if (ok) { call(); next(); }\n")
+    _, edits = parse_edits(_payload([{"path": "app.ts", "find": "call(); ", "replace": ""}]), 1)
+    apply_edits(tmp_path, edits)
+    assert target.read_text() == "if (ok) { next(); }\n"

@@ -1,0 +1,39 @@
+{
+  "start_url": "http://192.168.1.238:8780/",
+  "pages": [
+    {
+      "url": "http://192.168.1.238:8780/",
+      "final_url": "http://192.168.1.238:8780/",
+      "status": 200,
+      "title": "TheDorey.com",
+      "load_ms": 4160,
+      "console_errors": [],
+      "page_errors": [],
+      "failed_requests": [],
+      "links_found": 35,
+      "buttons": 15,
+      "unnamed_buttons": 0,
+      "images": 1,
+      "images_without_alt": 0,
+      "overflow_x": false,
+      "text_sample": "☰ TheDorey.com 📺 📻 🎙️ 📰 ▶️ 🎮 ℹ️ Mon 19:46 🧑 Default 🔔 ⋯ Overview Charts over what this library actually holds — captures, songs, subscribed episodes and the sources the local AI has read. Every number comes from the app's own index; none of it calls a model. 🧑 Default 🔈 Analog sound · HDMI-A-2 1920x...",
+      "screenshot": null,
+      "clicks": [],
+      "scroll_height": 720,
+      "viewport_width": 1280,
+      "viewport_height": 720,
+      "content_selector": null,
+      "content_box": null
+    }
+  ],
+  "findings": [
+    {
+      "severity": "warn",
+      "kind": "slow-load",
+      "url": "http://192.168.1.238:8780/",
+      "message": "load took 4160 ms"
+    }
+  ],
+  "skipped_links": 8,
+  "recommendations": "Model recommendations skipped (--no-model)."
+}

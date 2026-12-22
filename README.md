@@ -6,10 +6,11 @@ It is a separate repo. It drives a target checkout from outside; it does not liv
 
 ## What this starter includes
 
-- Role loop over Ollama: planner, implementer, reviewer, fixer
+- The implementer and fixer receive the current plan on every patch attempt. After a failed test, the fixer also receives the previous review alongside the test output. Every change requires reviewer approval before checks can run.
 - Code context: files under `target_paths` that match words from the task, plus optional `--file` picks
 - Patch step: the implementer and fixer return JSON edits (`find`/`replace`), tested before they are applied
 - Git branch flow: the loop needs a clean tree, creates `agent/<UTC timestamp>`, applies and commits each patch
+- If Git rejects a commit, the run stops with `commit_failed` before review, tests, deployment, or publishing. Inspect the remaining local edits with `git status` and `git diff`.
 - Test step: runs theDorey's `scripts/ci-local.sh`; a failed test goes back to the fixer for the next iteration
 - A low-risk `triage` command that reads theDorey nightly regression reports
 - Docker Compose for running the agent runtime while using host Ollama
@@ -45,6 +46,10 @@ ollama list
 agent-team doctor                     # Ollama, models, workspace state
 agent-team plan --task "..."           # plan only: no branch, no edits, no tests
 agent-team triage
+agent-team issues                     # open GitHub issues for the repo, bugs first, with model triage
+agent-team fix-issue --number 12      # fix one GitHub issue: branch, patch, review, tests
+agent-team fix-issue --number 12 --pr # same, then push and open a PR that closes the issue
+agent-team ops                        # check the live web endpoint and systemd units
 agent-team test-agent --report run1.log --report run2.log   # process advice
 agent-team explore --url http://192.168.1.238:8780 --max-pages 12 --screenshots
 agent-team explore --url http://192.168.1.238:8780 --click --clicks-per-page 3
@@ -70,6 +75,29 @@ The `run` command exits 0 only when the run status is `passed`.
 ```bash
 docker compose run --rm agent-team python -m pytest -q
 ```
+
+## Role models, prompts and supervision
+
+Each role has a primary model and an ordered fallback chain in `config/defaults.yaml`:
+
+```yaml
+ollama:
+  models:
+    planner: qwen3.5:4b
+  fallbacks:
+    planner: [gemma3:4b, llama3.1:8b]
+  temperatures:
+    reviewer: 0.1
+  prompts:
+    planner: "Make a short plan. Name the files and functions."
+```
+
+- `fallbacks` is optional. When the primary model fails, times out, returns an empty reply, or returns a reply that fails the role's JSON validation (reviewer, QA), the router tries the next model in the chain. The run report lists each switch and each model error.
+- `temperatures` sets a per-role sampling temperature. The default is 0.2.
+- `prompts` replaces the built-in instruction for a workflow role (`planner`, `implementer`, `fixer`, `qa`, `reviewer`). The task, context and diff are still added after the instruction.
+- `agent-team doctor` shows every role chain and prompt override, and reports missing chain models.
+
+The reviewer and QA calls validate their JSON inside the router. An invalid reply is retried, then the router switches to the next model. The builder patch retries and the regression baseline checks still work as before.
 
 ## Doctor and plan
 
@@ -111,17 +139,29 @@ For each iteration:
    {"summary": "one sentence", "edits": [{"path": "frontend/src/app/x.ts", "find": "exact text", "replace": "new text"}]}
    ```
 
-4. The loop checks each edit: path inside `target_paths`, file exists, `find` matches exactly once, at most `max_files_per_patch` files. It also refuses edits to test files (`test_*`, `*_test.py`, `*.spec.*`, `*.test.*`, or files under `tests/`, `e2e/`, `spec/`, `specs/`) unless `allow_test_edits: true` (`ALLOW_TEST_EDITS=1`) or you pass `--allow-test-edits`. Then it writes the files, keeping their line endings. If the JSON is bad or an edit does not apply, the builder is asked again with the error text (`patch_retries`, default 1 extra try). Nothing is written until every edit passes the checks.
-5. The loop commits the changed files on the branch. It adds a fallback git identity only when the repo has no `user.email`.
-6. `reviewer` reads the edits, their summary, and the committed diff (first and last 3,000 characters), and reports risks. It does not edit. Long test output is cut to 4,000 characters, keeping both the start and the end so the failure lines stay visible.
-7. The loop runs `test_commands`. On pass it runs `deploy_commands` then `smoke_commands`, and returns `passed`. On fail it saves the output for the next iteration.
+4. The planner, implementer and fixer focus on production code. The patch validator blocks builder edits to recognized test files even when QA has write access. It checks paths, unique matches and the file limit before writing, and retries invalid patches according to `patch_retries`.
+5. The loop commits the production changes on the agent branch.
+6. QA proposes tests in the report by default. Enable QA writes with --allow-test-edits, ALLOW_TEST_EDITS=1 or allow_test_edits in the workflow settings. Include a tracked test under target_paths with --file. QA must cite an existing assertion in an eligible file or append a regression test in a separate commit. After a missing test response, retries require code.
+7. The reviewer votes on implementation and automated coverage separately for each 3,000-character section of the cumulative diff. Both votes must approve. Implementation issues return to the fixer. Coverage-only issues return directly to QA if writes are enabled. Otherwise the run stops. Each retry consumes an iteration.
+8. After approval, each new QA addition gets a temporary local Git clone of the original commit. The configured test commands must pass on the original, then fail with the new test alone added. A missing command, broken baseline or undetected regression stops the run with regression_failed. The commands must use relative paths and work in a fresh checkout without ignored dependencies. The clone isolates files only, so use trusted commands without external side effects.
+9. The same commands must pass with all changes on the working branch before deployment, smoke checks or publishing. Failures go to the fixer. The check compares exit codes and cannot attribute failures in flaky suites to a specific assertion. Local commits remain available for inspection.
 
-The planner and builder prompts tell the model to fix the root cause and not to change test expectations to match wrong output unless the task asks for it.
-
-The loop does not push or open a PR unless you pass `--push` or `--pr`. `--pr` needs the `gh` command and an authenticated GitHub login; it opens the PR against the repo's default branch. The default models use `llama3.1:8b` for `implementer` and `fixer`, `qwen3.5:4b` for `planner`, `reviewer` and `test_agent`, and `llama3.2:3b` for `triage`. It stops with these statuses on failure:
-`not_a_git_repo`, `dirty_workspace`, `branch_failed`, `git_failed`, `llm_failed`, `patch_failed`, `no_patch`, `deploy_failed`, `smoke_failed`, `push_failed`, `pr_failed`, `failed`.
+The loop does not push or open a PR unless you pass `--push` or `--pr`. `--pr` needs the `gh` command and an authenticated GitHub login; it opens the PR against the repo's default branch. The default models use `llama3.1:8b` for `implementer` and `fixer`, `qwen3.5:4b` for `qa`, `planner`, `reviewer` and `test_agent`, and `llama3.2:3b` for `triage`. It stops with these statuses on failure:
+`not_a_git_repo`, `dirty_workspace`, `branch_failed`, `git_failed`, `llm_failed`, `patch_failed`, `no_patch`, `commit_failed`, `qa_failed`, `review_invalid`, `review_rejected`, `regression_failed`, `deploy_failed`, `smoke_failed`, `push_failed`, `pr_failed`, `failed`.
 
 The loop needs a clean working tree. It refuses to run when there are uncommitted changes, so its patch never mixes with your own work.
+
+## Checking generated changes before commit
+
+The builder asks Ollama for structured edits. Failed checks send the diagnostic to the role that proposed the change. After repeated errors the builder drops its earlier plan. Set `ollama.models.patch_retry` and give `workflow.patch_retries` at least two extra attempts to switch models on the third attempt.
+
+The following optional workflow settings support project-specific checks.
+
+- `candidate_checks` lists commands as argument arrays. Each trusted command runs in the checkout with a 60-second timeout. It reads JSON from stdin containing `role`, `files` (relative paths mapped to complete proposed text), and `addition` (QA's test block). Exit nonzero with a diagnostic to reject the proposal before writing. A QA citation without a new test sends an empty file map. These commands are local programs, so only use trusted checkers.
+- `context_focus` maps a path to strings marking relevant lines. The prompt includes nearby source lines for each match, falling back to the usual file excerpt if nothing matches.
+- `qa_insert_before` maps a test path to a unique line prefix, allowing QA to add tests inside an existing suite. The same insertion runs during baseline verification. `qa_instructions` describes the project's fixtures and expected cases.
+
+The [Gaming example](examples/gaming/README.md) combines a TypeScript compiler check with explicit Twitch test requirements and a local Chromium replay.
 
 ## Exploratory browser tester
 
@@ -179,6 +219,18 @@ It sends the text to the `triage` model and prints a likely cause and first fix
 for each failure. Add extra reports with `--report <path>` (repeatable). It only
 reads and suggests; it does not edit files or deploy.
 
+## GitHub issues and fixes
+
+`agent-team issues` reads the open issues of the workspace's GitHub origin through the public REST API. No `gh` install is needed. The repo comes from the workspace's `origin` remote (`git@github.com:Owner/Repo.git` or `https://github.com/Owner/Repo.git`); pass `--repo owner/name` to choose another. Pull requests that the API returns are skipped. Bugs come first: an issue is a bug when it has a label `bug`, `regression`, `crash`, `defect`, `broken`, `error` or `hotfix`, or when its title starts with `bug:`, `fix:`, `crash` or `regression`. Within each group, older issues come first. The command prints the list and asks the `triage` model for a bug-or-feature call, likely files and a first step; `--no-model` skips that. It changes nothing and exits 0.
+
+`agent-team fix-issue --number <n>` reads that one issue, builds a task from its number, title, labels and description (body cut at 3,000 characters), and runs the normal `run` loop on it with a branch named `agent/issue-<n>`. The issue is fixed like any other task: plan, patch, review, tests, and a fixer retry on failure. With `--pr`, the pull request body ends with `Closes #<n>` so a merge closes the issue; `--pr` still needs the `gh` command. `--push`, `--workspace-path`, `--branch` and `--allow-test-edits` work as they do on `run`. The loop still needs a clean working tree in the target repo.
+
+Set `GITHUB_TOKEN` (or `GH_TOKEN`) for a private repo or a higher API rate limit. Without a token the public API allows 60 requests an hour per address.
+
+## Ops checks
+
+`agent-team ops` runs the checks under `ops` in the config file. In `config/defaults.yaml` that is `thedorey-web` (HTTP GET `http://192.168.1.238:8780/` must answer 200) and two systemd units on `minime`: `thedorey-headless` in the user manager (`scope: user`, `systemctl --user`) and `thedorey-kiosk` in the system manager (`scope: system`, `systemctl`). A unit passes only when its state is `active`. The checks run over `ssh -o BatchMode=yes` with `systemctl show --property=Id,ActiveState`, one call per scope, so key auth must work for the host. `--ssh-host <host>` overrides the config host; `OPS_SSH_HOST` sets it too; an empty host skips the unit checks. The command prints one line per check with its state and time, and exits 1 when any check fails or no check is configured.
+
 ## Current limits
 
 - The roles only see the gathered files (budget 12,000 characters). They do not read the whole repo or run commands.
@@ -186,6 +238,8 @@ reads and suggests; it does not edit files or deploy.
 - The loop retries a bad patch `patch_retries` times, then stops with `patch_failed`.
 - `--push` and `--pr` publish to `origin`; check the branch before you use them.
 - The loop commits on a local branch and does not push or open a PR.
+- `issues` and `fix-issue` read issues only; they do not comment on, label or close issues themselves. A PR with `Closes #N` closes the issue when it is merged.
+- `ops` checks endpoints and systemd units only; it does not read logs, restart services or deploy. Deploys stay the `deploy_commands` step of `run`.
 
 ## Ollama base URL notes
 

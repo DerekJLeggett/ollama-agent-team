@@ -9,7 +9,7 @@ import typer
 from rich.console import Console
 from rich.panel import Panel
 
-from .config import load_config
+from .config import load_config, role_model_chain
 from .diagnostics import fetch_ollama_models, missing_models, workspace_git_state
 from .drive_agent import (
     compare_drive_reports,
@@ -31,6 +31,18 @@ from .drive_multiplayer import (
     play_drive_multiplayer,
     recommend_drive_multiplayer,
 )
+from .github_issues import (
+    fetch_issue,
+    fetch_issues,
+    github_token,
+    is_bug_issue,
+    issue_task,
+    prioritise_issues,
+    remote_url,
+    repo_from_remote,
+    triage_issues,
+)
+from .ops import ops_ok, ops_report, run_ops
 from .explore import (
     compare_reports,
     explore_site,
@@ -52,10 +64,14 @@ console = Console()
 def doctor(config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file.")) -> None:
     settings = load_config(config)
     installed, error = fetch_ollama_models(settings.ollama.base_url)
+    chains = {
+        role: role_model_chain(settings.ollama.models, settings.ollama.fallbacks, role)
+        for role in settings.ollama.models
+    }
     if error:
         ollama_line = f"Ollama: unreachable ({error})"
     else:
-        missing = missing_models(settings.ollama.models, installed or [])
+        missing = missing_models(chains, installed or [])
         if missing:
             ollama_line = "Ollama: missing models: " + ", ".join(missing)
         else:
@@ -64,12 +80,16 @@ def doctor(config: Path = typer.Option(Path("config/defaults.yaml"), help="Path 
         f"Workspace: {settings.workflow.workspace_path} "
         f"({workspace_git_state(settings.workflow.workspace_path)})"
     )
+    chain_lines = "\n".join(
+        f"  {role}: {' -> '.join(chain)}" for role, chain in chains.items()
+    )
+    overrides = ", ".join(sorted(settings.ollama.prompts)) or "none"
     console.print(Panel.fit(
         f"Ollama base URL: {settings.ollama.base_url}\n"
         f"{ollama_line}\n"
         f"{workspace_line}\n"
-        f"Planner model: {settings.ollama.models.get('planner', 'unset')}\n"
-        f"Triage model: {settings.ollama.models.get('triage', 'unset')}\n"
+        f"Role model chains (primary -> fallbacks):\n{chain_lines}\n"
+        f"Prompt overrides: {overrides}\n"
         f"Max iterations: {settings.workflow.max_iterations}\n"
         f"Test commands: {len(settings.workflow.test_commands)}\n"
         f"Deploy commands: {len(settings.workflow.deploy_commands)}\n"
@@ -104,7 +124,7 @@ def run(
     allow_test_edits: bool = typer.Option(
         False,
         "--allow-test-edits",
-        help="Allow edits to test files for this run, even when the config says false.",
+        help="Allow QA to append and verify regression tests in existing test files.",
     ),
     config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
 ) -> None:
@@ -643,6 +663,131 @@ def triage(
         return
     names = ", ".join(str(r) for r in reports)
     console.print(Panel(answer, title=f"Triage: {len(reports)} report(s): {names}"))
+
+
+@app.command()
+def issues(
+    repo: str = typer.Option(
+        "", "--repo", help="GitHub repo as owner/name. Default: the workspace's origin remote."
+    ),
+    workspace_path: Optional[Path] = typer.Option(
+        None, "--workspace-path", help="Workspace whose origin remote names the repo."
+    ),
+    limit: int = typer.Option(20, "--limit", help="Most issues to read."),
+    no_model: bool = typer.Option(False, "--no-model", help="Skip model triage."),
+    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+) -> None:
+    """List open GitHub issues for the workspace repo and triage them. Read-only."""
+    settings = load_config(config)
+    workspace = workspace_path or Path(settings.workflow.workspace_path)
+    name = repo.strip() or repo_from_remote(remote_url(workspace) or "") or ""
+    if not name:
+        console.print(
+            Panel(
+                f"Could not find a GitHub repo: pass --repo owner/name or add an origin remote in {workspace}.",
+                title="Issues failed",
+            )
+        )
+        raise typer.Exit(code=2)
+    try:
+        rows = prioritise_issues(fetch_issues(name, limit=limit, token=github_token()))
+    except RuntimeError as exc:
+        console.print(Panel(str(exc), title="Issues failed"))
+        raise typer.Exit(code=2)
+    if not rows:
+        console.print(Panel.fit(f"No open issues in {name}.", title="GitHub issues"))
+        return
+    lines = []
+    for issue in rows:
+        tag = "[bug] " if is_bug_issue(issue) else ""
+        labels = f" — {', '.join(issue.labels)}" if issue.labels else ""
+        url = f" {issue.url}" if issue.url else ""
+        lines.append(f"#{issue.number} {tag}{issue.title}{labels}{url}")
+    console.print(Panel("\n".join(lines), title=f"{name}: {len(rows)} open issue(s), bugs first"))
+    if no_model:
+        triage = "Model triage skipped (--no-model)."
+    else:
+        try:
+            triage, _ = triage_issues(settings, rows)
+        except Exception as exc:  # noqa: BLE001
+            triage = f"Model triage failed: {exc}"
+    console.print(Panel(triage, title="Triage"))
+
+
+@app.command("fix-issue")
+def fix_issue(
+    number: int = typer.Option(..., "--number", "-n", help="GitHub issue number to fix."),
+    repo: str = typer.Option(
+        "", "--repo", help="GitHub repo as owner/name. Default: the workspace's origin remote."
+    ),
+    workspace_path: Optional[Path] = typer.Option(
+        None, "--workspace-path", help="Workspace to patch. Defaults to the config value."
+    ),
+    branch: Optional[str] = typer.Option(
+        None, "--branch", help="Branch name for the patch. Defaults to agent/issue-<number>."
+    ),
+    push: bool = typer.Option(
+        False, "--push", help="Push the branch to origin after all checks pass."
+    ),
+    pr: bool = typer.Option(
+        False, "--pr", help="Push the branch and open a pull request that closes the issue (needs gh)."
+    ),
+    allow_test_edits: bool = typer.Option(
+        False,
+        "--allow-test-edits",
+        help="Allow QA to append and verify regression tests in existing test files.",
+    ),
+    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+) -> None:
+    """Fix one GitHub issue with the agent loop: branch, patch, review, tests."""
+    settings = load_config(config)
+    workspace = workspace_path or Path(settings.workflow.workspace_path)
+    name = repo.strip() or repo_from_remote(remote_url(workspace) or "") or ""
+    if not name:
+        console.print(
+            Panel(
+                f"Could not find a GitHub repo: pass --repo owner/name or add an origin remote in {workspace}.",
+                title="Fix issue failed",
+            )
+        )
+        raise typer.Exit(code=2)
+    try:
+        issue = fetch_issue(name, number, token=github_token())
+    except RuntimeError as exc:
+        console.print(Panel(str(exc), title="Fix issue failed"))
+        raise typer.Exit(code=2)
+    team = AgentTeam(config=settings, workspace_path=workspace)
+    result = team.run(
+        issue_task(issue),
+        branch=branch or f"agent/issue-{issue.number}",
+        push=push,
+        open_pr=pr,
+        allow_test_edits=True if allow_test_edits else None,
+        issue_number=issue.number,
+    )
+    console.print(
+        Panel.fit(result.report, title=f"Issue #{issue.number} ({name}): {result.status}")
+    )
+    if result.last_test_output and result.status != "passed":
+        console.print(Panel(result.last_test_output, title="Last output", expand=False))
+    if result.status != "passed":
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def ops(
+    ssh_host: str = typer.Option(
+        "", "--ssh-host", help="Host for the systemd unit checks. Default from config."
+    ),
+    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+) -> None:
+    """Check the live services: HTTP endpoints and systemd units on the SSH host."""
+    settings = load_config(config)
+    checks = run_ops(settings, ssh_host=ssh_host if ssh_host else None)
+    passed = sum(1 for check in checks if check.ok)
+    console.print(Panel(ops_report(checks), title=f"Ops: {passed}/{len(checks)} ok"))
+    if not ops_ok(checks):
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

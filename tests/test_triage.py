@@ -54,6 +54,36 @@ def test_find_reports_collects_nightly_reports(tmp_path: Path) -> None:
     assert explore_skip not in reports
 
 
+def test_find_reports_resolves_relative_path_from_cwd_first(
+    tmp_path: Path, monkeypatch: object
+) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    report = cwd / "report.md"
+    report.write_text("- failure from cwd", encoding="utf-8")
+    workspace_report = workspace / "report.md"
+    workspace_report.write_text("- failure from workspace", encoding="utf-8")
+    monkeypatch.chdir(cwd)  # type: ignore[attr-defined]
+
+    reports = find_reports(workspace, ["report.md"])
+
+    assert report.resolve() in reports
+    assert workspace_report.resolve() not in reports
+
+
+def test_find_reports_falls_back_to_workspace_for_relative_path(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    report = workspace / "notes.md"
+    report.write_text("- failure in workspace", encoding="utf-8")
+
+    reports = find_reports(workspace, ["notes.md"])
+
+    assert report.resolve() in reports
+
+
 def test_triage_sends_reports_to_triage_role(tmp_path: Path) -> None:
     report = tmp_path / "parity-out" / "regressions.md"
     report.parent.mkdir(parents=True)

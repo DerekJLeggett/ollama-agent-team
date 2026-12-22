@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 
 class PatchError(Exception):
@@ -116,6 +116,7 @@ def apply_edits(
     edits: Sequence[PatchEdit],
     target_paths: Sequence[str] = (),
     allow_test_edits: bool = False,
+    validate: Callable[[dict[Path, str]], None] | None = None,
 ) -> list[Path]:
     """Validate every edit, then write the changed files. Keep line endings."""
     root = Path(workspace).resolve()
@@ -134,6 +135,8 @@ def apply_edits(
                 "test edits are off (set allow_test_edits: true to allow them)"
             )
         resolved = _resolve_target(root, edit.path, allowed)
+        if not allow_test_edits and is_test_path(resolved.relative_to(root).as_posix()):
+            raise PatchError(f"Edit {index} resolves to a protected test file")
         if resolved not in buffers:
             raw = resolved.read_bytes().decode("utf-8")
             originals[resolved] = raw
@@ -146,8 +149,21 @@ def apply_edits(
             raise PatchError(
                 f"Edit {index} in {edit.path}: 'find' text matched {count} time(s), expected 1"
             )
+        if not replace and find.strip() and resolved.suffix in {".ts", ".tsx", ".js", ".jsx"}:
+            # Small models often omit the indentation or newline in a statement deletion.
+            start = current.index(find)
+            end = start + len(find.rstrip("\r\n"))
+            left = current.rfind("\n", 0, start) + 1
+            right = current.find("\n", end)
+            right = len(current) if right < 0 else right + 1
+            if ("\n" not in find.rstrip("\r\n") and start + len(find) <= right
+                    and not current[left:start].strip() and not current[end:right].strip()):
+                buffers[resolved] = current[:left] + current[right:]
+                continue
         buffers[resolved] = current.replace(find, replace, 1)
 
+    if validate:
+        validate(buffers)
     for path, text in buffers.items():
         path.write_bytes(text.encode("utf-8"))
     return list(buffers)

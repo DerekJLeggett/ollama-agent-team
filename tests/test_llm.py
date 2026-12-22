@@ -119,3 +119,110 @@ def test_request_timeout_type_error_is_not_called_a_timeout() -> None:
 
     assert "Timed out" not in message
     assert "request_timeout" in message
+
+
+def test_builders_use_a_patch_schema_with_verbatim_edits():
+    router = _router()
+    for role in ("implementer", "fixer"):
+        router.config.ollama.models[role] = "local"
+        schema = router.chat_model(role).format
+        assert schema["required"] == ["summary", "edits"]
+        assert schema["$defs"]["SourceEdit"]["required"] == ["path", "find", "replace"]
+    assert router.chat_model("planner").format is None
+
+
+class FixedModel:
+    def __init__(self, content: str) -> None:
+        self.content = content
+        self.calls = 0
+
+    def invoke(self, prompt: str, request_timeout: int = 60, **options) -> SimpleNamespace:
+        self.calls += 1
+        return SimpleNamespace(content=self.content)
+
+
+def test_invoke_switches_to_fallback_model_after_primary_error(monkeypatch) -> None:
+    router = _router()
+    router.config.ollama.fallbacks["planner"] = ["fallback:latest"]
+    fallback = FixedModel("fallback answer")
+    created: list[str] = []
+
+    monkeypatch.setattr(
+        router,
+        "chat_model",
+        lambda role, temperature=0.2, request_timeout=60: ErrorModel("model not found"),
+    )
+
+    def fake_create(role, model_name, temperature, request_timeout):
+        created.append(model_name)
+        return fallback
+
+    monkeypatch.setattr(router, "_create_chat_model", fake_create)
+
+    output = router.invoke(role="planner", prompt="test", retries=0)
+
+    assert output == "fallback answer"
+    assert created == ["fallback:latest"]
+    events = router.drain_events()
+    assert any(
+        event["event"] == "switch"
+        and event["from"] == "qwen3.5:latest"
+        and event["to"] == "fallback:latest"
+        for event in events
+    )
+    assert router.drain_events() == []
+
+
+def test_invoke_switches_model_when_validation_fails(monkeypatch) -> None:
+    from agentic_dev_team.quality import Review
+
+    router = _router()
+    router.config.ollama.models["reviewer"] = "primary:latest"
+    router.config.ollama.fallbacks["reviewer"] = ["fallback:latest"]
+    primary = FixedModel("not json")
+    fallback = FixedModel(
+        '{"decision": "approve", "coverage": "approve", "feedback": "ok"}'
+    )
+    monkeypatch.setattr(
+        router,
+        "chat_model",
+        lambda role, temperature=0.2, request_timeout=60: primary,
+    )
+    monkeypatch.setattr(
+        router,
+        "_create_chat_model",
+        lambda role, model_name, temperature, request_timeout: fallback,
+    )
+
+    output = router.invoke(
+        role="reviewer", prompt="review", retries=1, validate=Review.model_validate_json
+    )
+
+    assert "approve" in output
+    assert primary.calls == 2
+    assert fallback.calls == 1
+    assert any(event["event"] == "switch" for event in router.drain_events())
+
+
+def test_model_chain_keeps_order_and_skips_duplicates() -> None:
+    router = _router()
+    router.config.ollama.models["planner"] = "primary:latest"
+    router.config.ollama.fallbacks["planner"] = ["primary:latest", "b:latest", "c:latest", "b:latest"]
+
+    assert router.model_chain("planner") == ["primary:latest", "b:latest", "c:latest"]
+    assert router.model_chain("missing") == []
+
+
+def test_invoke_uses_configured_role_temperature(monkeypatch) -> None:
+    router = _router()
+    router.config.ollama.temperatures["planner"] = 0.7
+    seen: list[float] = []
+
+    def fake_chat(role, temperature=0.2, request_timeout=60):
+        seen.append(temperature)
+        return FixedModel("ok")
+
+    monkeypatch.setattr(router, "chat_model", fake_chat)
+
+    assert router.invoke(role="planner", prompt="test") == "ok"
+    assert seen == [0.7]

@@ -31,7 +31,15 @@ def find_reports(workspace: Path, extra: Sequence[Path | str] = ()) -> list[Path
     for item in extra:
         candidate = Path(item)
         if not candidate.is_absolute():
-            candidate = workspace / candidate
+            # A relative path is taken from the folder the command runs in first,
+            # then from the workspace.
+            from_cwd = candidate.resolve()
+            if from_cwd.is_file():
+                candidate = from_cwd
+            else:
+                candidate = (workspace / candidate).resolve()
+        else:
+            candidate = candidate.resolve()
         if candidate.is_file() and candidate not in reports:
             reports.append(candidate)
 
