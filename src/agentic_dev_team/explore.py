@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 import json
+import re
 from pathlib import Path
 import time
 from typing import Any
@@ -22,7 +23,22 @@ SKIP_SUFFIXES = {
 }
 UNSAFE_WORDS = ("logout", "signout", "sign-out", "delete", "remove", "reset", "drop")
 # Controls that only change what is shown, never what the box does.
-SAFE_CLICK_SELECTOR = '[role="tab"], summary, [aria-expanded]'
+SAFE_CLICK_SELECTOR = '[role="tab"], summary, [aria-expanded], button, [role="button"]'
+# A button whose label names a side effect (a recording, a save, a setting
+# change, a sign-out) is never pressed: this box is a live TV server. The list
+# follows `DESTRUCTIVE` in `frontend/e2e/explore/crawl.mjs`, plus words that
+# would tune, play or subscribe something.
+UNSAFE_CLICK_PATTERN = re.compile(
+    r"\b(?:delete|remove|clear|reset|erase|purge|uninstall|record|sweep|refresh|"
+    r"rescan|scan|install|restart|stop|start|update|save|unstar|unsubscribe|"
+    r"sign out|log out|log in|sign in|turn off|turn on|power|reboot|shutdown|"
+    r"transcribe|organize|repair|cancel|tune|subscribe|follow|star|play|watch|"
+    r"download|capture|edit|rename|add|create|upload|send|submit|apply|enable|"
+    r"disable|pair|forget|logout|signout)\b",
+    re.IGNORECASE,
+)
+# Internal LAN endpoints (proxy, IPC) are not app screens.
+SKIP_PATH_PREFIXES = ("/__lan/",)
 
 MEASURE_JS = """
 () => {
@@ -167,6 +183,8 @@ def should_visit(url: str, start_url: str) -> bool:
     if not same_origin(url, start_url):
         return False
     path = parts.path.lower()
+    if path.startswith(SKIP_PATH_PREFIXES):
+        return False
     if any(path.endswith(suffix) for suffix in SKIP_SUFFIXES):
         return False
     if any(word in path or word in parts.query.lower() for word in UNSAFE_WORDS):
@@ -362,7 +380,11 @@ def _click_safe_controls(
             continue
         clean_label = _clip(label, 60) or "(no label)"
         lowered = clean_label.lower()
-        if any(word in lowered for word in UNSAFE_WORDS) or lowered.startswith("unlabeled"):
+        if (
+            any(word in lowered for word in UNSAFE_WORDS)
+            or UNSAFE_CLICK_PATTERN.search(clean_label)
+            or lowered.startswith("unlabeled")
+        ):
             continue
         if clean_label in seen_labels:
             continue
@@ -610,7 +632,7 @@ def merge_reports(reports: list[ExploreReport]) -> ExploreReport:
     )
 
 
-def _facts_text(report: ExploreReport, max_chars: int = 8000) -> str:
+def _facts_text(report: ExploreReport, max_chars: int = 24000) -> str:
     lines: list[str] = [
         f"Start URL: {report.start_url}",
         f"Pages visited: {len(report.pages)}",
@@ -678,8 +700,9 @@ def recommend_explore(
         "You are an exploratory GUI tester for a web app. A headless Chromium browser\n"
         "walked same-origin pages, measured the DOM, and recorded console errors, page errors,\n"
         "failed requests, timings, layout overflow and accessibility gaps. The browser did not\n"
-        "click action buttons; when click results are listed, they came from tabs, summary/details\n"
-        "and aria-expanded controls only. Read the facts below and recommend improvements to the app.\n\n"
+        "click action buttons; when click results are listed, they came from tabs, summary/details,\n"
+        "aria-expanded controls and safe buttons whose label has no side effects. Read the facts\n"
+        "below and recommend improvements to the app.\n\n"
         "Rules:\n"
         "- Base every point on the facts. Do not invent pages, errors or numbers.\n"
         "- Give at most 5 items, most important first.\n"
@@ -693,7 +716,7 @@ def recommend_explore(
         role="explorer",
         prompt=prompt,
         retries=1,
-        request_timeout=180,
+        request_timeout=300,
     )
 
 

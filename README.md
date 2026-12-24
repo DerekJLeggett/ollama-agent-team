@@ -55,6 +55,7 @@ agent-team explore --url http://192.168.1.238:8780 --max-pages 12 --screenshots
 agent-team explore --url http://192.168.1.238:8780 --click --clicks-per-page 3
 agent-team explore --url http://192.168.1.238:8780/feeds --content-selector .rss-reader --viewport 1280x720
 agent-team explore-compare --old old/report.json --new new/report.json
+agent-team qa --url http://192.168.1.238:8780 --box-ssh minime --screenshots   # headed browser, every app function
 agent-team play-drive --url http://192.168.1.238:8780/drive --city Phoenix --seconds 45 --screenshots
 agent-team play-drive-multi --url http://192.168.1.238:8780/drive --city Phoenix --players 2 --seconds 40 --screenshots
 agent-team play-drive-model --room ws://192.168.1.238:8782 --players 2 --modes drive,fly --controllers model,script --seconds 30
@@ -202,6 +203,12 @@ Playwright is an optional extra:
 pip install -e ".[dev,explore]"
 python -m playwright install chromium
 ```
+
+## QA agent (live functional run)
+
+`agent-team qa --url <start>` opens the live app in headed Chromium (Playwright) and runs 30 functional scenarios in its own temporary profile. It then deletes that profile and checks that the box is back to its baseline: same profiles, favourites, subscriptions and no stray recorder. Each scenario takes real actions, checks the visible result and the backend store, and removes what it added. Scenarios cover profiles; TV, radio, podcast and RSS favourites; watching a show; recording, cancelling, series rules and a short radio capture; every page and its controls (TV guide, recordings and transcript search, upcoming, media player, music, podcasts, RSS reader, radio playback, About tabs, header menus, voice and kiosk bars, 3D world, entities, pose demo, drive landing, gaming/Twitch, YouTube, car shopper, grocery, redirects, phone remote); route redirects; and the backend commands. Read-only pages of the Default profile are opened through the profile picker when the QA profile has no data. Searches on Twitch, YouTube and cars are not submitted, and the remote key calls are answered by the test, so no keys reach the live screen.
+
+The browser is headed by default. `--headless` uses headless Chromium; `--browser-channel msedge` (or another installed channel) picks a different browser. If the headed launch fails, the run falls back to headless and records that in the report. `--only name1,name2` runs selected scenarios; `--screenshots` writes one image per scenario. Reports go to `explore-out/<UTC stamp>/qa-report.json` and `qa-report.md`. Exit 1 when a scenario fails. Without `--no-model`, the `explorer` model adds advice from the check results.
 
 ## Test agent (process review)
 

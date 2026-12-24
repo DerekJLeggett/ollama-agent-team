@@ -1,6 +1,8 @@
 from agentic_dev_team.config import AppConfig, OllamaSettings, WorkflowSettings
 from agentic_dev_team.explore import (
     MEASURE_JS,
+    SAFE_CLICK_SELECTOR,
+    UNSAFE_CLICK_PATTERN,
     ClickReport,
     ExploreReport,
     PageReport,
@@ -76,6 +78,8 @@ def test_should_visit_only_safe_same_origin_pages() -> None:
     assert should_visit("http://box:8780/radio", start)
     assert not should_visit("https://example.com/page", start)
     assert not should_visit("http://box:8780/api/x.json", start)
+    assert not should_visit("http://box:8780/__lan/proxy?url=https%3A%2F%2Fexample.com%2F", start)
+    assert not should_visit("http://box:8780/__lan/ipc/adsb_stop", start)
     assert not should_visit("http://box:8780/logout", start)
     assert not should_visit("http://box:8780/recordings/delete/3", start)
     assert not should_visit("javascript:void(0)", start)
@@ -317,6 +321,15 @@ def test_click_timeout_is_a_warning_not_an_app_error() -> None:
 
     assert [(f.severity, f.kind) for f in findings] == [("warn", "click-failed")]
     assert "after clicking 'Switch profile'" in findings[0].message
+
+
+def test_safe_clicks_include_buttons_but_never_side_effect_labels() -> None:
+    assert "button" in SAFE_CLICK_SELECTOR
+    assert '[role="button"]' in SAFE_CLICK_SELECTOR
+    for label in ("Show all languages", "Connection & Storage", "Starred", "Recordings", "TV Tuner Admin"):
+        assert UNSAFE_CLICK_PATTERN.search(label) is None, label
+    for label in ("Record series", "Delete recording", "Start scan", "Sign out", "Play", "Star", "Save changes"):
+        assert UNSAFE_CLICK_PATTERN.search(label) is not None, label
 
 
 def test_markdown_includes_screenshots_when_present() -> None:

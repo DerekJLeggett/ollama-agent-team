@@ -1,3 +1,4 @@
 {
-  "python.defaultInterpreterPath": "C:/Users/derek/AppData/Local/Microsoft/WindowsApps/python3.13.exe"
+  "python.defaultInterpreterPath": "C:/Users/derek/AppData/Local/Microsoft/WindowsApps/python3.13.exe",
+  "python-envs.defaultEnvManager": "ms-python.python:venv"
 }

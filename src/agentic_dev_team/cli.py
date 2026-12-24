@@ -43,6 +43,14 @@ from .github_issues import (
     triage_issues,
 )
 from .ops import ops_ok, ops_report, run_ops
+from .qa_agent import (
+    advice_items as qa_advice_items,
+    recommend_qa,
+    report_to_dict as qa_report_to_dict,
+    report_to_markdown as qa_report_to_markdown,
+    run_qa,
+    scenario_names as qa_scenario_names,
+)
 from .explore import (
     compare_reports,
     explore_site,
@@ -190,7 +198,7 @@ def explore(
     click: bool = typer.Option(
         False,
         "--click",
-        help="Also press tabs, summary/details and aria-expanded controls once each.",
+        help="Also press tabs, summary/details, aria-expanded controls and safe buttons once each.",
     ),
     clicks_per_page: int = typer.Option(3, "--clicks-per-page", help="Max safe controls to press per page."),
     viewport: str = typer.Option("1280x720", "--viewport", help="Viewport size as WIDTHxHEIGHT."),
@@ -278,6 +286,99 @@ def explore(
         console.print(Panel("\n".join(lines), title="Findings"))
     console.print(Panel(recommendations, title="Recommendations"))
     if errors:
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def qa(
+    url: str = typer.Option(..., "--url", "-u", help="Start URL of the running app."),
+    settle_ms: int = typer.Option(2000, "--settle-ms", help="Wait after load before acting."),
+    out: Path = typer.Option(Path("explore-out"), "--out", help="Folder for the JSON, Markdown and screenshots."),
+    screenshots: bool = typer.Option(False, "--screenshots", help="Save one screenshot per scenario."),
+    only: Optional[str] = typer.Option(
+        None,
+        "--only",
+        help=f"Comma-separated scenario names to run. Choices: {', '.join(qa_scenario_names())}.",
+    ),
+    viewport: str = typer.Option("1280x720", "--viewport", help="Viewport size as WIDTHxHEIGHT."),
+    headed: bool = typer.Option(
+        True,
+        "--headed/--headless",
+        help="Show a real browser window (default), or run headless.",
+    ),
+    browser_channel: str = typer.Option(
+        "",
+        "--browser-channel",
+        help="Installed browser channel, e.g. msedge or chrome. Empty uses bundled Chromium.",
+    ),
+    box_ssh: Optional[str] = typer.Option(
+        None,
+        "--box-ssh",
+        help="SSH host of the media box, e.g. minime. Lets QA check and clean recording files on the box.",
+    ),
+    no_model: bool = typer.Option(False, "--no-model", help="Skip model recommendations."),
+    config: Path = typer.Option(Path("config/defaults.yaml"), "--config", help="Path to config file."),
+) -> None:
+    """Take real actions in the app's own profile, verify each result, and restore the state."""
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    out_dir = out / stamp
+    shots = out_dir / "screens" if screenshots else None
+    try:
+        width, height = parse_viewport(viewport)
+        names = [part.strip() for part in only.split(",") if part.strip()] if only else None
+        report = run_qa(
+            url,
+            screenshot_dir=shots,
+            settle_ms=settle_ms,
+            viewport=(width, height),
+            scenario_names=names,
+            headless=not headed,
+            browser_channel=browser_channel or None,
+            box_ssh=box_ssh,
+        )
+    except (ValueError, RuntimeError) as exc:
+        console.print(Panel(str(exc), title="QA failed"))
+        raise typer.Exit(code=2)
+    recommendations: Optional[str] = None
+    if not no_model:
+        try:
+            recommendations = recommend_qa(load_config(config), report)
+        except Exception as exc:  # noqa: BLE001
+            recommendations = f"Model recommendations failed: {exc}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = out_dir / "qa-report.json"
+    md_path = out_dir / "qa-report.md"
+    json_path.write_text(
+        json.dumps(qa_report_to_dict(report, recommendations), indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    md_path.write_text(qa_report_to_markdown(report, recommendations), encoding="utf-8")
+    passed = sum(1 for scenario in report.scenarios if scenario.ok)
+    failed = len(report.scenarios) - passed
+    lines: list[str] = []
+    for scenario in report.scenarios:
+        lines.append(f"[{'PASS' if scenario.ok else 'FAIL'}] {scenario.name}")
+        for check in scenario.checks:
+            if not check.ok:
+                detail = f" — {check.detail}" if check.detail else ""
+                lines.append(f"    failed: {check.name}{detail}")
+        if scenario.error:
+            lines.append(f"    error: {scenario.error}")
+    console.print(Panel.fit(
+        f"Start URL: {report.start_url}\n"
+        f"QA profile: {report.profile_name} (id {report.profile_id})\n"
+        f"Browser: {report.browser or 'unknown'}\n"
+        f"Scenarios: {passed} passed, {failed} failed\n"
+        f"Files: {json_path} , {md_path}\n"
+        f"Screenshots: {shots if shots else 'off'}",
+        title="QA result",
+    ))
+    if lines:
+        console.print(Panel("\n".join(lines[:90]), title="Scenarios"))
+    console.print(Panel("\n".join(qa_advice_items(report)[:20]), title="Advice"))
+    if recommendations:
+        console.print(Panel(recommendations, title="Recommendations"))
+    if failed:
         raise typer.Exit(code=1)
 
 

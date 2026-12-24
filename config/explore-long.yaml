@@ -1,0 +1,52 @@
+ollama:
+  base_url: http://localhost:11434
+  # Longer run: more context and reply room for the larger explorer model.
+  num_ctx: 32768
+  num_predict: 2048
+  models:
+    planner: qwen3.5:4b
+    implementer: llama3.1:8b
+    qa: qwen3.5:4b
+    reviewer: qwen3.5:4b
+    fixer: llama3.1:8b
+    triage: llama3.2:3b
+    test_agent: qwen3.5:4b
+    explorer: gemma4:latest
+  fallbacks:
+    planner: [gemma3:4b]
+    implementer: [gemma3:4b]
+    qa: [gemma3:4b]
+    reviewer: [gemma3:4b]
+    fixer: [gemma3:4b]
+    triage: [qwen3.5:4b]
+    test_agent: [gemma3:4b]
+    explorer: [llama3.1:8b]
+  temperatures:
+    reviewer: 0.1
+  prompts: {}
+workflow:
+  workspace_path: ../dorey-htpc
+  max_iterations: 5
+  max_files_per_patch: 8
+  patch_retries: 1
+  allow_test_edits: false
+  target_paths:
+    - frontend/src
+    - frontend/src-tauri/src
+    - scripts
+  test_commands:
+    - bash scripts/ci-local.sh
+  smoke_commands:
+    - curl -fsS -o /dev/null http://192.168.1.238:8780/
+  deploy_commands: []
+ops:
+  ssh_host: minime
+  units:
+    - name: thedorey-headless
+      scope: user
+    - name: thedorey-kiosk
+      scope: system
+  http_checks:
+    - name: thedorey-web
+      url: http://192.168.1.238:8780/
+      expect_status: 200
