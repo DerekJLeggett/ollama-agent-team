@@ -61,6 +61,7 @@ from .explore import (
     report_to_markdown,
 )
 from .retro import review_runs
+from .scaffold import starter_config
 from .triage import triage_regressions
 from .workflow import AgentTeam
 
@@ -69,7 +70,14 @@ console = Console()
 
 
 @app.command()
-def doctor(config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file.")) -> None:
+def doctor(
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
+) -> None:
     settings = load_config(config)
     installed, error = fetch_ollama_models(settings.ollama.base_url)
     chains = {
@@ -107,6 +115,52 @@ def doctor(config: Path = typer.Option(Path("config/defaults.yaml"), help="Path 
 
 
 @app.command()
+def init(
+    workspace_path: Optional[Path] = typer.Option(
+        None,
+        "--workspace-path",
+        help="Project folder to configure. Default: the folder you run from.",
+    ),
+    out: Optional[Path] = typer.Option(
+        None,
+        "--out",
+        help="Config file to write. Default: config/projects/<folder name>.yaml.",
+    ),
+    force: bool = typer.Option(False, "--force", help="Overwrite an existing config file."),
+) -> None:
+    """Write a starter config for a project folder. Changes no project files."""
+    workspace = (workspace_path or Path.cwd()).resolve()
+    if not workspace.is_dir():
+        console.print(Panel(f"Workspace not found: {workspace}", title="Init failed"))
+        raise typer.Exit(code=2)
+    out_path = out or Path("config") / "projects" / f"{workspace.name}.yaml"
+    if out_path.exists() and not force:
+        console.print(Panel(f"Config already exists: {out_path} (use --force to overwrite)", title="Init failed"))
+        raise typer.Exit(code=1)
+    defaults_path = Path("config/defaults.yaml")
+    if not defaults_path.is_file():
+        console.print(
+            Panel(
+                f"Run init from the agent-team folder so {defaults_path} can be found.",
+                title="Init failed",
+            )
+        )
+        raise typer.Exit(code=2)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(
+        starter_config(workspace, out_path=out_path, defaults_path=defaults_path),
+        encoding="utf-8",
+    )
+    console.print(Panel.fit(
+        f"Workspace: {workspace}\n"
+        f"Config: {out_path}\n"
+        f"Next: agent-team doctor --config {out_path}\n"
+        f"      agent-team plan --config {out_path} --task \"...\"",
+        title="Init result",
+    ))
+
+
+@app.command()
 def run(
     task: str = typer.Option(..., "--task", "-t", help="Task to execute."),
     workspace_path: Optional[Path] = typer.Option(
@@ -134,7 +188,12 @@ def run(
         "--allow-test-edits",
         help="Allow QA to append and verify regression tests in existing test files.",
     ),
-    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
     settings = load_config(config)
     workspace = workspace_path or Path(settings.workflow.workspace_path)
@@ -170,7 +229,12 @@ def plan(
     file: list[Path] = typer.Option(
         [], "--file", help="Extra file to include in the code context. Repeatable."
     ),
-    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
     """Gather code context and ask the planner for a plan. Changes nothing."""
     settings = load_config(config)
@@ -213,7 +277,12 @@ def explore(
         help="CSS selector for the main content box; warn if it is missing, too small or off-screen.",
     ),
     no_model: bool = typer.Option(False, "--no-model", help="Skip model recommendations."),
-    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
     """Explore a running web app in headless Chromium and suggest improvements."""
     settings = load_config(config)
@@ -314,10 +383,15 @@ def qa(
     box_ssh: Optional[str] = typer.Option(
         None,
         "--box-ssh",
-        help="SSH host of the media box, e.g. minime. Lets QA check and clean recording files on the box.",
+        help="SSH host of the app box, e.g. my-server. Lets QA check and clean recording files on the box.",
     ),
     no_model: bool = typer.Option(False, "--no-model", help="Skip model recommendations."),
-    config: Path = typer.Option(Path("config/defaults.yaml"), "--config", help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
     """Take real actions in the app's own profile, verify each result, and restore the state."""
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
@@ -385,7 +459,7 @@ def qa(
 @app.command("play-drive")
 def play_drive_cmd(
     url: str = typer.Option(
-        "http://192.168.1.238:8780/drive",
+        "http://localhost:8780/drive",
         "--url",
         "-u",
         help="Drive game page URL (the /drive route).",
@@ -399,7 +473,12 @@ def play_drive_cmd(
     out: Path = typer.Option(Path("explore-out"), "--out", help="Folder for reports and screenshots."),
     screenshots: bool = typer.Option(False, "--screenshots", help="Save start, middle and end screenshots."),
     no_model: bool = typer.Option(False, "--no-model", help="Skip model recommendations."),
-    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
     """Play the Street drive game with real keys, measure it, and suggest improvements."""
     settings = load_config(config)
@@ -464,7 +543,7 @@ def play_drive_cmd(
 @app.command("play-drive-multi")
 def play_drive_multi_cmd(
     url: str = typer.Option(
-        "http://192.168.1.238:8780/drive",
+        "http://localhost:8780/drive",
         "--url",
         "-u",
         help="Drive game page URL (the /drive route).",
@@ -484,7 +563,12 @@ def play_drive_multi_cmd(
     screenshots: bool = typer.Option(False, "--screenshots", help="Save start, middle and end screenshots per player."),
     leave_check: bool = typer.Option(True, "--leave-check/--no-leave-check", help="Test one player leaving the room at the end."),
     no_model: bool = typer.Option(False, "--no-model", help="Skip model recommendations."),
-    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
     """Play the Street drive multiplayer room with several players and suggest improvements."""
     settings = load_config(config)
@@ -577,7 +661,12 @@ def play_drive_model_cmd(
         3000, "--max-hold-ms", help="Longest key hold the model may ask for."
     ),
     out: Path = typer.Option(Path("explore-out"), "--out", help="Folder for reports."),
-    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
     """Play the Street drive room with model players over the websocket, no browser."""
     settings = load_config(config)
@@ -733,7 +822,12 @@ def test_agent(
     report: list[Path] = typer.Option(
         [], "--report", help="Run report or log to review. Repeatable."
     ),
-    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
     """Ask the test agent for workflow improvements based on run logs."""
     settings = load_config(config)
@@ -753,9 +847,14 @@ def triage(
     workspace_path: Optional[Path] = typer.Option(
         None, "--workspace-path", help="Workspace to read reports from. Defaults to the config value."
     ),
-    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
-    """Read nightly regression reports and ask the local model for a cause and next step."""
+    """Read regression reports and ask the local model for a cause and next step."""
     settings = load_config(config)
     workspace = workspace_path or Path(settings.workflow.workspace_path)
     answer, reports = triage_regressions(settings, workspace, extra_reports=report)
@@ -776,7 +875,12 @@ def issues(
     ),
     limit: int = typer.Option(20, "--limit", help="Most issues to read."),
     no_model: bool = typer.Option(False, "--no-model", help="Skip model triage."),
-    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
     """List open GitHub issues for the workspace repo and triage them. Read-only."""
     settings = load_config(config)
@@ -838,7 +942,12 @@ def fix_issue(
         "--allow-test-edits",
         help="Allow QA to append and verify regression tests in existing test files.",
     ),
-    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
     """Fix one GitHub issue with the agent loop: branch, patch, review, tests."""
     settings = load_config(config)
@@ -880,7 +989,12 @@ def ops(
     ssh_host: str = typer.Option(
         "", "--ssh-host", help="Host for the systemd unit checks. Default from config."
     ),
-    config: Path = typer.Option(Path("config/defaults.yaml"), help="Path to config file."),
+    config: Path = typer.Option(
+        Path("config/defaults.yaml"),
+        "--config",
+        envvar="AGENT_TEAM_CONFIG",
+        help="Path to config file. Default: AGENT_TEAM_CONFIG or config/defaults.yaml.",
+    ),
 ) -> None:
     """Check the live services: HTTP endpoints and systemd units on the SSH host."""
     settings = load_config(config)

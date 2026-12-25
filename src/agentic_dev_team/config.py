@@ -40,14 +40,25 @@ class WorkflowSettings:
     test_commands: list[str]
     smoke_commands: list[str]
     deploy_commands: list[str]
-    target_paths: list[str] = field(default_factory=list)
-    workspace_path: str = "../dorey-htpc"
+    target_paths: list[str] = field(default_factory=lambda: ["."])
+    workspace_path: str = "."
     patch_retries: int = 1
     allow_test_edits: bool = False
     candidate_checks: list[list[str]] = field(default_factory=list)
     context_focus: dict[str, list[str]] = field(default_factory=dict)
     qa_instructions: str = ""
     qa_insert_before: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class TriageSettings:
+    """Regression reports read by `agent-team triage`.
+
+    Each entry is a path or glob relative to the workspace. An empty list
+    reads every regressions.md in the workspace.
+    """
+
+    report_paths: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -64,6 +75,7 @@ class AppConfig:
     ollama: OllamaSettings
     workflow: WorkflowSettings
     ops: OpsSettings = field(default_factory=OpsSettings)
+    triage: TriageSettings = field(default_factory=TriageSettings)
 
 
 def _as_bool(value: Any, default: bool = False) -> bool:
@@ -74,11 +86,41 @@ def _as_bool(value: Any, default: bool = False) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _read_yaml(path: Path) -> dict[str, Any]:
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Merge two config trees. Values in override win; nested dicts merge."""
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _read_yaml(path: Path, seen: set[Path] | None = None) -> dict[str, Any]:
+    """Read a config file and merge its `extends` bases first."""
     if not path.exists():
         return {}
+    seen = set(seen or ())
+    resolved = path.resolve()
+    if resolved in seen:
+        return {}
+    seen.add(resolved)
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    parents = data.pop("extends", None)
+    if isinstance(parents, str):
+        parents = [parents]
+    if not isinstance(parents, list):
+        return data
+    merged: dict[str, Any] = {}
+    for parent in parents:
+        if not parent:
+            continue
+        base = _read_yaml((path.parent / str(parent)).resolve(), seen)
+        merged = _deep_merge(merged, base)
+    return _deep_merge(merged, data)
 
 
 def load_config(path: Path | str = Path("config/defaults.yaml")) -> AppConfig:
@@ -125,23 +167,13 @@ def load_config(path: Path | str = Path("config/defaults.yaml")) -> AppConfig:
     workflow = WorkflowSettings(
         max_iterations=int(os.getenv("MAX_ITERATIONS", workflow_data.get("max_iterations", 5))),
         max_files_per_patch=int(os.getenv("MAX_FILES_PER_PATCH", workflow_data.get("max_files_per_patch", 8))),
-        target_paths=list(
-            workflow_data.get(
-                "target_paths",
-                ["frontend/src", "frontend/src-tauri/src", "scripts"],
-            )
-        ),
+        target_paths=list(workflow_data.get("target_paths", ["."])),
         workspace_path=str(
             os.getenv("WORKSPACE_PATH")
-            or workflow_data.get("workspace_path", "../dorey-htpc")
+            or workflow_data.get("workspace_path", ".")
         ),
-        test_commands=list(workflow_data.get("test_commands", ["bash scripts/ci-local.sh"])),
-        smoke_commands=list(
-            workflow_data.get(
-                "smoke_commands",
-                ["curl -fsS -o /dev/null http://192.168.1.238:8780/"],
-            )
-        ),
+        test_commands=list(workflow_data.get("test_commands", [])),
+        smoke_commands=list(workflow_data.get("smoke_commands", [])),
         deploy_commands=list(workflow_data.get("deploy_commands", [])),
         candidate_checks=list(workflow_data.get("candidate_checks", [])),
         context_focus=dict(workflow_data.get("context_focus", {})),
@@ -152,6 +184,14 @@ def load_config(path: Path | str = Path("config/defaults.yaml")) -> AppConfig:
             os.getenv("ALLOW_TEST_EDITS", workflow_data.get("allow_test_edits", False))
         ),
     )
+
+    triage_data = data.get("triage", {}) if isinstance(data.get("triage"), dict) else {}
+    report_paths = [
+        str(item).strip()
+        for item in triage_data.get("report_paths", []) or []
+        if str(item).strip()
+    ]
+    triage = TriageSettings(report_paths=report_paths)
 
     ops_data = data.get("ops", {}) if isinstance(data.get("ops"), dict) else {}
     http_checks: list[dict[str, Any]] = []
@@ -191,4 +231,5 @@ def load_config(path: Path | str = Path("config/defaults.yaml")) -> AppConfig:
         ),
         workflow=workflow,
         ops=ops,
+        triage=triage,
     )

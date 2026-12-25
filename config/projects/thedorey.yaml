@@ -1,0 +1,36 @@
+# TheDorey project profile. Load it with:
+#   agent-team doctor --config config/projects/thedorey.yaml
+# or set AGENT_TEAM_CONFIG=config/projects/thedorey.yaml.
+extends: ../defaults.yaml
+workflow:
+  # TheDorey checkout that the agent team works on.
+  workspace_path: ../../../dorey-htpc
+  target_paths:
+    - frontend/src
+    - frontend/src-tauri/src
+    - scripts
+  test_commands:
+    - bash scripts/ci-local.sh
+  smoke_commands:
+    - curl -fsS -o /dev/null http://192.168.1.238:8780/
+  # Deploy is off until the edit loop is trusted. To let the loop deploy
+  # to minime, uncomment this command:
+  # deploy_commands:
+  #   - THEDOREY_DEPLOY_HOST=minime THEDOREY_DEPLOY_DIR=dorey-htpc THEDOREY_DEPLOY_PACKAGE=server bash scripts/deploy-headless.sh
+  deploy_commands: []
+triage:
+  report_paths:
+    - parity-out/regressions.md
+    - lineup-out/regressions.md
+    - frontend/explore-out/*/regressions.md
+ops:
+  ssh_host: minime
+  units:
+    - name: thedorey-headless
+      scope: user
+    - name: thedorey-kiosk
+      scope: system
+  http_checks:
+    - name: thedorey-web
+      url: http://192.168.1.238:8780/
+      expect_status: 200

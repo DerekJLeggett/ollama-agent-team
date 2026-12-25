@@ -3,11 +3,19 @@ from pathlib import Path
 from agentic_dev_team.config import load_config, role_model_chain
 
 
+def _clear_env(monkeypatch) -> None:
+    for name in (
+        "OLLAMA_BASE_URL",
+        "WORKSPACE_PATH",
+        "MAX_ITERATIONS",
+        "MAX_FILES_PER_PATCH",
+        "OPS_SSH_HOST",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
 def test_load_config_reads_defaults(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
-    monkeypatch.delenv("WORKSPACE_PATH", raising=False)
-    monkeypatch.delenv("MAX_ITERATIONS", raising=False)
-    monkeypatch.delenv("MAX_FILES_PER_PATCH", raising=False)
+    _clear_env(monkeypatch)
 
     config_path = tmp_path / "defaults.yaml"
     config_path.write_text(
@@ -35,26 +43,46 @@ workflow:
     assert config.ollama.models["planner"] == "qwen2.5-coder:7b"
     assert config.workflow.max_iterations == 3
     assert config.workflow.max_files_per_patch == 4
-    assert config.workflow.target_paths == ["frontend/src", "frontend/src-tauri/src", "scripts"]
-    assert config.workflow.workspace_path == "../dorey-htpc"
+    # Unset workflow fields fall back to generic values, not a project name.
+    assert config.workflow.target_paths == ["."]
+    assert config.workflow.workspace_path == "."
+    assert config.triage.report_paths == []
 
 
-def test_default_config_targets_dorey_htpc(monkeypatch) -> None:
-    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
-    monkeypatch.delenv("WORKSPACE_PATH", raising=False)
-    monkeypatch.delenv("MAX_ITERATIONS", raising=False)
-    monkeypatch.delenv("MAX_FILES_PER_PATCH", raising=False)
+def test_default_config_is_project_neutral(monkeypatch) -> None:
+    _clear_env(monkeypatch)
 
     config_path = Path(__file__).resolve().parents[1] / "config" / "defaults.yaml"
+    text = config_path.read_text(encoding="utf-8")
     config = load_config(config_path)
 
-    assert config.workflow.workspace_path == "../dorey-htpc"
+    assert "dorey" not in text.lower()
+    assert config.workflow.workspace_path == "."
+    assert config.workflow.target_paths == ["."]
+    assert config.workflow.test_commands == []
+    assert config.workflow.smoke_commands == []
+    assert config.workflow.deploy_commands == []
+    assert config.ops.ssh_host == ""
+    assert config.ops.units == []
+    assert config.ops.http_checks == []
+    assert "test_agent" in config.ollama.models
+    assert "explorer" in config.ollama.models
+
+
+def test_thedorey_profile_extends_defaults(monkeypatch) -> None:
+    _clear_env(monkeypatch)
+
+    root = Path(__file__).resolve().parents[1] / "config"
+    config = load_config(root / "projects" / "thedorey.yaml")
+
+    assert config.ollama.models["planner"] == "qwen3.5:4b"
+    assert config.workflow.workspace_path.endswith("dorey-htpc")
     assert "frontend/src" in config.workflow.target_paths
     assert config.workflow.test_commands == ["bash scripts/ci-local.sh"]
     assert any("192.168.1.238:8780" in command for command in config.workflow.smoke_commands)
     assert config.workflow.deploy_commands == []
-    assert "test_agent" in config.ollama.models
-    assert "explorer" in config.ollama.models
+    assert config.ops.ssh_host == "minime"
+    assert "parity-out/regressions.md" in config.triage.report_paths
 
 
 def test_load_config_reads_fallbacks_prompts_and_temperatures(tmp_path: Path) -> None:

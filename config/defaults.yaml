@@ -31,38 +31,36 @@ ollama:
   # implementer, fixer, qa, reviewer). Leave a role out to use the built-in prompt.
   prompts: {}
 workflow:
-  # TheDorey checkout that the agent team works on.
-  workspace_path: ../dorey-htpc
+  # Default target is the folder you run agent-team from. Use --workspace-path
+  # or a project profile to point at another checkout.
+  workspace_path: .
   max_iterations: 5
   max_files_per_patch: 8
   # Extra tries when a patch is bad JSON or an edit does not apply.
   patch_retries: 1
   # Enable only for QA to append tests. Builders cannot edit test files.
   allow_test_edits: false
+  # Folders searched for code context. "." covers the whole workspace (the
+  # scanner skips build and dependency folders).
   target_paths:
-    - frontend/src
-    - frontend/src-tauri/src
-    - scripts
-  test_commands:
-    - bash scripts/ci-local.sh
-  smoke_commands:
-    - curl -fsS -o /dev/null http://192.168.1.238:8780/
-  # Deploy is off until the edit loop is trusted. To let the loop deploy
-  # to minime, uncomment this command:
-  # deploy_commands:
-  #   - THEDOREY_DEPLOY_HOST=minime THEDOREY_DEPLOY_DIR=dorey-htpc THEDOREY_DEPLOY_PACKAGE=server bash scripts/deploy-headless.sh
+    - .
+  # Commands that check a change. They run in the workspace root.
+  # Add your own, for example:
+  #   - npm test
+  #   - python -m pytest -q
+  test_commands: []
+  # Commands that must pass after deploy. They run in the workspace root.
+  smoke_commands: []
+  # Commands that run after tests pass (for example a deploy script).
   deploy_commands: []
+# Regression reports read by `agent-team triage`. Add relative paths or globs.
+# When empty, triage reads every regressions.md it finds in the workspace.
+triage:
+  report_paths: []
 ops:
   # Live checks for `agent-team ops`. Units are systemd units checked over SSH
   # with key auth (BatchMode). scope is "user" (systemctl --user) or "system".
   # Leave ssh_host empty to skip the unit checks.
-  ssh_host: minime
-  units:
-    - name: thedorey-headless
-      scope: user
-    - name: thedorey-kiosk
-      scope: system
-  http_checks:
-    - name: thedorey-web
-      url: http://192.168.1.238:8780/
-      expect_status: 200
+  ssh_host: ""
+  units: []
+  http_checks: []

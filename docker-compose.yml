@@ -6,9 +6,10 @@ services:
     container_name: ollama-agent-team
     environment:
       OLLAMA_BASE_URL: http://host.docker.internal:11434
-      WORKSPACE_PATH: /work/dorey-htpc
+      WORKSPACE_PATH: /work/project
     volumes:
       - .:/workspace
-      - ../dorey-htpc:/work/dorey-htpc
+      # Set AGENT_WORKSPACE to the project folder you want the agent to edit.
+      - ${AGENT_WORKSPACE:-..}:/work/project
     working_dir: /workspace
     command: ["agent-team", "doctor"]

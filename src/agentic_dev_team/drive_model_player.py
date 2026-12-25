@@ -29,7 +29,7 @@ from .drive_agent import (
 )
 from .explore import Finding
 
-DEFAULT_ROOM_URL = "ws://192.168.1.238:8782"
+DEFAULT_ROOM_URL = "ws://localhost:8782"
 
 # Room rules that the agent needs to tell the model what is possible.
 SHOT_RANGE_M = 38.0

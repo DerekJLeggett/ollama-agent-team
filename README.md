@@ -2,7 +2,7 @@
 
 A local agentic software development workspace that uses Ollama for model inference and a small role-based workflow to plan, patch, review, test, fix, and deploy changes iteratively.
 
-It is a separate repo. It drives a target checkout from outside; it does not live inside the target repo.
+It is a separate repo. It drives a target checkout from outside; it does not live inside the target repo. The default config works with any git project: point it at a folder, add your test command, and run. TheDorey settings live in their own profile file.
 
 ## What this starter includes
 
@@ -11,8 +11,8 @@ It is a separate repo. It drives a target checkout from outside; it does not liv
 - Patch step: the implementer and fixer return JSON edits (`find`/`replace`), tested before they are applied
 - Git branch flow: the loop needs a clean tree, creates `agent/<UTC timestamp>`, applies and commits each patch
 - If Git rejects a commit, the run stops with `commit_failed` before review, tests, deployment, or publishing. Inspect the remaining local edits with `git status` and `git diff`.
-- Test step: runs theDorey's `scripts/ci-local.sh`; a failed test goes back to the fixer for the next iteration
-- A low-risk `triage` command that reads theDorey nightly regression reports
+- Test step: runs the `test_commands` from your config; a failed test goes back to the fixer for the next iteration
+- A low-risk `triage` command that reads `regressions.md` reports from the workspace
 - Docker Compose for running the agent runtime while using host Ollama
 - Basic test scaffolding
 
@@ -40,7 +40,20 @@ pip install -e ".[dev]"
 ollama list
 ```
 
-7. Run the agent CLI against theDorey (the default `workspace_path` is `../dorey-htpc`):
+7. Run the agent CLI against any project folder. The default `workspace_path` is the folder you run from. To point at another project, write a profile:
+
+```bash
+agent-team init --workspace-path ../my-project   # writes config/projects/my-project.yaml
+agent-team doctor --config config/projects/my-project.yaml
+```
+
+Or run against theDorey with its ready profile:
+
+```bash
+agent-team doctor --config config/projects/thedorey.yaml
+```
+
+Commands (add `--config config/projects/thedorey.yaml` or set `AGENT_TEAM_CONFIG` for TheDorey; the `explore`, `qa` and `play-drive*` examples use the TheDorey live URL):
 
 ```bash
 agent-team doctor                     # Ollama, models, workspace state
@@ -61,8 +74,8 @@ agent-team play-drive-multi --url http://192.168.1.238:8780/drive --city Phoenix
 agent-team play-drive-model --room ws://192.168.1.238:8782 --players 2 --modes drive,fly --controllers model,script --seconds 30
 
 agent-team drive-compare --old old/drive-report.json --new new/drive-report.json
-agent-team run --task "Describe the change to make in theDorey"
-agent-team run --task "..." --file frontend/src/app/app.ts
+agent-team run --task "Describe the change to make" --config config/projects/thedorey.yaml
+agent-team run --task "..." --file src/app.ts
 agent-team run --task "Fix the failing test" --test-output failing.log
 agent-team run --task "..." --push        # push the branch after checks pass
 agent-team run --task "..." --pr          # push and open a PR with gh
@@ -106,22 +119,52 @@ The reviewer and QA calls validate their JSON inside the router. An invalid repl
 
 `agent-team plan --task "..."` gathers the same code context as `run`, asks only the planner, and prints the context file names and the plan. It works on a dirty tree and changes nothing: no branch, no edit, no test.
 
-## TheDorey targeting
+## Using with any project
 
-`config/defaults.yaml` points at the sibling `dorey-htpc` checkout:
+`config/defaults.yaml` is project-neutral: `workspace_path` is `.`, `target_paths` is `.`, and the test, smoke, deploy and ops lists are empty. Pick a project in one of these ways:
+
+- Write a profile with `agent-team init --workspace-path ../my-project`. It detects common test commands (`npm test`, `python -m pytest -q`, `cargo test`, `go test ./...`) and writes `config/projects/<name>.yaml`. Edit that file to add your real test, smoke and deploy commands.
+- Pass `--workspace-path <folder>` on a command. This overrides `workspace_path`.
+- Set `WORKSPACE_PATH` in the environment or `.env`.
+
+A profile can inherit from the default config with `extends`, so it only needs the project settings:
+
+```yaml
+extends: ../defaults.yaml
+workflow:
+  workspace_path: ../../../my-project
+  target_paths: [src]
+  test_commands: [npm test]
+  smoke_commands: []
+  deploy_commands: []
+triage:
+  report_paths: [reports/*/regressions.md]
+ops:
+  ssh_host: my-server
+  units: []
+  http_checks: []
+```
+
+Nested keys in `extends` files merge, and keys in the child file win. Use `--config <file>` or `AGENT_TEAM_CONFIG=<file>` to load a profile. `agent-team doctor` shows which workspace and commands are active.
+
+The loop calls your project's own test commands. It does not copy them.
+
+## TheDorey profile
+
+`config/projects/thedorey.yaml` holds the TheDorey settings and extends `config/defaults.yaml`:
 
 | Setting | Value |
 |---|---|
-| `workspace_path` | `../dorey-htpc` (override with `WORKSPACE_PATH`) |
+| `workspace_path` | `../../../dorey-htpc` (override with `WORKSPACE_PATH`) |
 | `target_paths` | `frontend/src`, `frontend/src-tauri/src`, `scripts` |
 | `test_commands` | `bash scripts/ci-local.sh` |
 | `smoke_commands` | `curl -fsS -o /dev/null http://192.168.1.238:8780/` |
 | `deploy_commands` | empty by default |
 
-The loop calls theDorey's own scripts. It does not copy them.
+Load it with `--config config/projects/thedorey.yaml` or `AGENT_TEAM_CONFIG=config/projects/thedorey.yaml`. The `qa`, `play-drive*` and `explore` browser tools are made for the TheDorey app; the `run`, `plan`, `triage`, `ops`, `issues`, `fix-issue` and `explore` commands work with any project.
 
 Deploy to `minime` is off until the edit loop is trusted. To let the loop deploy
-after its checks pass, add this under `workflow` in `config/defaults.yaml`:
+after its checks pass, add this under `workflow` in `config/projects/thedorey.yaml`:
 
 ```yaml
   deploy_commands:
@@ -216,11 +259,7 @@ The browser is headed by default. `--headless` uses headless Chromium; `--browse
 
 ## Triage regressions
 
-`agent-team triage` reads the reports that theDorey nightly sweeps write:
-
-- `parity-out/regressions.md`
-- `lineup-out/regressions.md`
-- `frontend/explore-out/*/regressions.md` (skips `model-runs`)
+`agent-team triage` reads regression reports in the workspace. Set `triage.report_paths` to a list of relative paths or globs. With an empty list it reads every `regressions.md` it finds, and skips `node_modules`, `.git`, `.venv`, `build`, `dist`, `target` and `model-runs`. The TheDorey profile reads `parity-out/regressions.md`, `lineup-out/regressions.md` and `frontend/explore-out/*/regressions.md`.
 
 It sends the text to the `triage` model and prints a likely cause and first fix
 for each failure. Add extra reports with `--report <path>` (repeatable). It only
@@ -236,7 +275,7 @@ Set `GITHUB_TOKEN` (or `GH_TOKEN`) for a private repo or a higher API rate limit
 
 ## Ops checks
 
-`agent-team ops` runs the checks under `ops` in the config file. In `config/defaults.yaml` that is `thedorey-web` (HTTP GET `http://192.168.1.238:8780/` must answer 200) and two systemd units on `minime`: `thedorey-headless` in the user manager (`scope: user`, `systemctl --user`) and `thedorey-kiosk` in the system manager (`scope: system`, `systemctl`). A unit passes only when its state is `active`. The checks run over `ssh -o BatchMode=yes` with `systemctl show --property=Id,ActiveState`, one call per scope, so key auth must work for the host. `--ssh-host <host>` overrides the config host; `OPS_SSH_HOST` sets it too; an empty host skips the unit checks. The command prints one line per check with its state and time, and exits 1 when any check fails or no check is configured.
+`agent-team ops` runs the checks under `ops` in the config file. The default config has no checks. In `config/projects/thedorey.yaml` they are `thedorey-web` (HTTP GET `http://192.168.1.238:8780/` must answer 200) and two systemd units on `minime`: `thedorey-headless` in the user manager (`scope: user`, `systemctl --user`) and `thedorey-kiosk` in the system manager (`scope: system`, `systemctl`). A unit passes only when its state is `active`. The checks run over `ssh -o BatchMode=yes` with `systemctl show --property=Id,ActiveState`, one call per scope, so key auth must work for the host. `--ssh-host <host>` overrides the config host; `OPS_SSH_HOST` sets it too; an empty host skips the unit checks. The command prints one line per check with its state and time, and exits 1 when any check fails or no check is configured.
 
 ## Current limits
 
@@ -254,7 +293,7 @@ Set `GITHUB_TOKEN` (or `GH_TOKEN`) for a private repo or a higher API rate limit
 - Docker Compose execution: `http://host.docker.internal:11434`
 
 The included `docker-compose.yml` is configured for host Ollama and does not start an Ollama container.
-The container mounts `../dorey-htpc` at `/work/dorey-htpc` and sets `WORKSPACE_PATH` to that path.
+The container mounts the folder in `AGENT_WORKSPACE` at `/work/project` and sets `WORKSPACE_PATH` to that path. Set `AGENT_WORKSPACE=../my-project` before `docker compose`. The default `AGENT_WORKSPACE` is `..`.
 
 The client sets `num_ctx: 8192`, `num_predict: 1024`, and `reasoning=False` (thinking off). Each call has a 180-second timeout for cold model loads.
 
@@ -268,7 +307,8 @@ The client sets `num_ctx: 8192`, `num_predict: 1024`, and `reasoning=False` (thi
 
 ## Project layout
 
-- `src/agentic_dev_team/` core orchestration code (`cli.py`, `config.py`, `context.py`, `diagnostics.py`, `explore.py`, `llm.py`, `patches.py`, `retro.py`, `triage.py`, `workflow.py`)
-- `config/defaults.yaml` model and workflow defaults
+- `src/agentic_dev_team/` core orchestration code (`cli.py`, `config.py`, `context.py`, `diagnostics.py`, `explore.py`, `llm.py`, `patches.py`, `retro.py`, `scaffold.py`, `triage.py`, `workflow.py`)
+- `config/defaults.yaml` project-neutral model and workflow defaults
+- `config/projects/` per-project profiles (for example `thedorey.yaml`)
 - `tests/` starter tests
 - `docker-compose.yml` local service stack
